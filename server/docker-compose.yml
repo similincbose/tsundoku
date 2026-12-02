@@ -1,0 +1,37 @@
+# Tsundoku server behind an existing Nginx Proxy Manager. Runs the stock
+# Temurin JRE image with the jar mounted read-only, so there's no image to
+# build: to update, stop the container, copy the new booktracker-server.jar, start it.
+# No ports are published; NPM reaches it by container name on its network.
+# The mood cache is kept in ./data so restarts don't lose it.
+networks:
+  nginx-reverse-proxy-network:
+    external: true
+    name: nginx-reverse-proxy-network
+
+services:
+  booktracker-proxy:
+    image: eclipse-temurin:21-jre
+    container_name: booktracker-proxy
+    restart: unless-stopped
+    # Match the owner of ./data on the host (id -u / id -g)
+    user: "${UID_GID:-1000:1000}"
+    command: ["java", "-jar", "/app/booktracker-server.jar"]
+    env_file: .env
+    environment:
+      CACHE_DIR: /data
+      # One small app: a capped heap and the simple collector keep it near 100 MB
+      JAVA_TOOL_OPTIONS: "-Xmx128m -XX:+UseSerialGC"
+    volumes:
+      - ./booktracker-server.jar:/app/booktracker-server.jar:ro
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      # bash, not sh: the image's sh is dash, which has no /dev/tcp
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8787 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ok <&3"]
+      interval: 60s
+      timeout: 5s
+      start_period: 20s
+    networks:
+      - nginx-reverse-proxy-network

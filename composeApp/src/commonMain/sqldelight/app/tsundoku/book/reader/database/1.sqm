@@ -1,0 +1,14 @@
+-- Version 1 -> 2: keep every finish, not only the latest one.
+CREATE TABLE finished_read (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    work_key TEXT NOT NULL REFERENCES user_book(work_key),
+    date_started INTEGER,
+    date_finished INTEGER NOT NULL
+);
+
+CREATE INDEX finished_read_work_index ON finished_read(work_key);
+
+-- Books already marked finished become their first recorded read
+INSERT INTO finished_read (work_key, date_started, date_finished)
+SELECT work_key, date_started, date_finished FROM user_book
+WHERE status = 'FINISHED' AND date_finished IS NOT NULL;

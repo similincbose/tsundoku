@@ -1,0 +1,7 @@
+# The app's own code, compiled ahead of time at install. Without it only the
+# libraries' profiles apply, and the app's screens run interpreted the first time
+# they open (first frames of a book page dropped up to 57 ms on a OnePlus Nord).
+# The app is small, so all of it is listed rather than a generated set of paths.
+# The libraries (Compose, Navigation, Ktor, Coil, SQLDelight) bring their own profiles.
+HSPLapp/tsundoku/book/reader/**->**(**)**
+Lapp/tsundoku/book/reader/**;

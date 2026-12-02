@@ -1,0 +1,4 @@
+-- Version 8 -> 9: reading challenges were removed from the app.
+DROP INDEX IF EXISTS challenge_prompt_challenge_index;
+DROP TABLE IF EXISTS challenge_prompt;
+DROP TABLE IF EXISTS challenge;

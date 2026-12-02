@@ -1,0 +1,27 @@
+-- Every progress update the reader logs, so the tracker can show how a book
+-- was read rather than only where they are now.
+CREATE TABLE reading_progress (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    work_key TEXT NOT NULL REFERENCES user_book(work_key),
+    page INTEGER NOT NULL,
+    recorded_at INTEGER NOT NULL,
+    note TEXT
+);
+
+CREATE INDEX reading_progress_work_index ON reading_progress(work_key);
+
+selectByKey:
+SELECT * FROM reading_progress WHERE work_key = ? ORDER BY recorded_at DESC, id DESC;
+
+insert:
+INSERT INTO reading_progress (work_key, page, recorded_at, note) VALUES (?, ?, ?, ?);
+
+deleteByKey:
+DELETE FROM reading_progress WHERE work_key = ?;
+
+-- Every update across the library, newest first, for the reading journal
+selectAll:
+SELECT * FROM reading_progress ORDER BY recorded_at DESC, id DESC;
+
+deleteAll:
+DELETE FROM reading_progress;

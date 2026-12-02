@@ -1,0 +1,71 @@
+-- Version 2 -> 3: owned, favourite, Up next, mood and pace tags, and
+-- quarter-star ratings. SQLite before 3.25 (Android 7-10) can't rename a
+-- column, so the table is rebuilt and whole-star ratings become quarters.
+DROP VIEW library_entry;
+
+CREATE TABLE user_book_new (
+    work_key TEXT NOT NULL PRIMARY KEY REFERENCES book(work_key),
+    status TEXT NOT NULL,
+    date_added INTEGER NOT NULL,
+    date_started INTEGER,
+    date_finished INTEGER,
+    current_page INTEGER NOT NULL DEFAULT 0,
+    -- Set by the reader when Open Library has no page count, or theirs differs.
+    total_pages INTEGER,
+    -- Quarter stars, 1..20 (0.25 to 5 stars), so 4.25 is stored exactly.
+    rating_quarters INTEGER,
+    notes TEXT,
+    last_updated INTEGER NOT NULL,
+    is_owned INTEGER NOT NULL DEFAULT 0,
+    is_favorite INTEGER NOT NULL DEFAULT 0,
+    -- When the book joined the Up next list; null when it isn't on it.
+    up_next_since INTEGER,
+    -- The reader's own mood tags, newline-separated Mood names.
+    moods TEXT NOT NULL DEFAULT '',
+    pace TEXT
+);
+
+INSERT INTO user_book_new (
+    work_key, status, date_added, date_started, date_finished, current_page,
+    total_pages, rating_quarters, notes, last_updated
+)
+SELECT
+    work_key, status, date_added, date_started, date_finished, current_page,
+    total_pages, rating * 4, notes, last_updated
+FROM user_book;
+
+DROP TABLE user_book;
+
+ALTER TABLE user_book_new RENAME TO user_book;
+
+CREATE INDEX user_book_status_index ON user_book(status);
+
+CREATE VIEW library_entry AS
+SELECT
+    user_book.work_key,
+    user_book.status,
+    user_book.date_added,
+    user_book.date_started,
+    user_book.date_finished,
+    user_book.current_page,
+    user_book.total_pages,
+    user_book.rating_quarters,
+    user_book.notes,
+    user_book.last_updated,
+    user_book.is_owned,
+    user_book.is_favorite,
+    user_book.up_next_since,
+    user_book.moods,
+    user_book.pace,
+    book.title,
+    book.authors,
+    book.cover_id,
+    book.description,
+    book.isbn,
+    book.publisher,
+    book.publication_year,
+    book.page_count,
+    book.subjects,
+    book.edition_key
+FROM user_book
+JOIN book ON book.work_key = user_book.work_key;

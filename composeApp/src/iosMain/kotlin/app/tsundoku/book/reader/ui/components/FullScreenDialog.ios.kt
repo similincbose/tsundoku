@@ -1,0 +1,5 @@
+package app.tsundoku.book.reader.ui.components
+
+import androidx.compose.ui.window.DialogProperties
+
+actual fun fullScreenDialogProperties(): DialogProperties = DialogProperties(usePlatformDefaultWidth = false)

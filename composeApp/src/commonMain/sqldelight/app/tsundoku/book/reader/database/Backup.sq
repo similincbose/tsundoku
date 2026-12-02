@@ -1,0 +1,32 @@
+-- Whole-library reads and writes for backup and restore. Restore replaces
+-- everything, so ids are kept and the rows link up exactly as they were.
+
+libraryBooks:
+SELECT * FROM book WHERE work_key IN (SELECT work_key FROM user_book);
+
+userBooks:
+SELECT * FROM user_book;
+
+editions:
+SELECT * FROM chosen_edition;
+
+progress:
+SELECT * FROM reading_progress ORDER BY id;
+
+reads:
+SELECT * FROM finished_read ORDER BY id;
+
+
+
+insertUserBook:
+INSERT INTO user_book (
+    work_key, status, date_added, date_started, date_finished, current_page, total_pages,
+    rating_quarters, notes, last_updated, is_owned, is_favorite, up_next_since, moods, pace,
+    tags, format, content_warnings
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+insertProgress:
+INSERT INTO reading_progress (id, work_key, page, recorded_at, note) VALUES (?, ?, ?, ?, ?);
+
+insertRead:
+INSERT INTO finished_read (id, work_key, date_started, date_finished) VALUES (?, ?, ?, ?);

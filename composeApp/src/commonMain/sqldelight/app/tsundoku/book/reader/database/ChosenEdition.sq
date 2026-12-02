@@ -1,0 +1,26 @@
+-- The edition the reader owns or reads, chosen from Open Library's list.
+-- Kept apart from book (the work's own record) so refreshing a work from
+-- Open Library can never overwrite the reader's choice.
+CREATE TABLE chosen_edition (
+    work_key TEXT NOT NULL PRIMARY KEY REFERENCES user_book(work_key),
+    edition_key TEXT NOT NULL,
+    title TEXT,
+    publisher TEXT,
+    publication_year INTEGER,
+    page_count INTEGER,
+    isbn TEXT,
+    cover_id INTEGER,
+    language TEXT,
+    format TEXT
+);
+
+upsert:
+INSERT OR REPLACE INTO chosen_edition (
+    work_key, edition_key, title, publisher, publication_year, page_count, isbn, cover_id, language, format
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteByKey:
+DELETE FROM chosen_edition WHERE work_key = ?;
+
+deleteAll:
+DELETE FROM chosen_edition;

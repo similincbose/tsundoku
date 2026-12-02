@@ -1,0 +1,121 @@
+-- One row per book in the personal library. The work key is the primary key,
+-- so the same work can never be added twice.
+CREATE TABLE user_book (
+    work_key TEXT NOT NULL PRIMARY KEY REFERENCES book(work_key),
+    status TEXT NOT NULL,
+    date_added INTEGER NOT NULL,
+    date_started INTEGER,
+    date_finished INTEGER,
+    current_page INTEGER NOT NULL DEFAULT 0,
+    -- Set by the reader when Open Library has no page count, or theirs differs.
+    total_pages INTEGER,
+    -- Quarter stars, 1..20 (0.25 to 5 stars), so 4.25 is stored exactly.
+    rating_quarters INTEGER,
+    notes TEXT,
+    last_updated INTEGER NOT NULL,
+    is_owned INTEGER NOT NULL DEFAULT 0,
+    is_favorite INTEGER NOT NULL DEFAULT 0,
+    -- When the book joined the Up next list; null when it isn't on it.
+    up_next_since INTEGER,
+    -- The reader's own mood tags, newline-separated Mood names.
+    moods TEXT NOT NULL DEFAULT '',
+    pace TEXT,
+    -- The reader's own labels, newline-separated, e.g. "book club" or "reread".
+    tags TEXT NOT NULL DEFAULT '',
+    -- PRINT, EBOOK or AUDIOBOOK; null is print. For an audiobook current_page
+    -- and total_pages hold minutes, not pages.
+    format TEXT,
+    -- The reader's own content warnings, newline-separated free text.
+    content_warnings TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX user_book_status_index ON user_book(status);
+
+-- A view so every library query returns the same generated row type, and
+-- the mapping to LibraryEntry is written once.
+CREATE VIEW library_entry AS
+SELECT
+    user_book.work_key,
+    user_book.status,
+    user_book.date_added,
+    user_book.date_started,
+    user_book.date_finished,
+    user_book.current_page,
+    user_book.total_pages,
+    user_book.rating_quarters,
+    user_book.notes,
+    user_book.last_updated,
+    user_book.is_owned,
+    user_book.is_favorite,
+    user_book.up_next_since,
+    user_book.moods,
+    user_book.pace,
+    user_book.tags,
+    user_book.format,
+    user_book.content_warnings,
+    book.title,
+    book.authors,
+    book.cover_id,
+    book.description,
+    book.isbn,
+    book.publisher,
+    book.publication_year,
+    book.page_count,
+    book.subjects,
+    book.edition_key,
+    book.description_source,
+    book.page_count_source,
+    book.cover_url,
+    chosen_edition.edition_key AS ed_key,
+    chosen_edition.title AS ed_title,
+    chosen_edition.publisher AS ed_publisher,
+    chosen_edition.publication_year AS ed_year,
+    chosen_edition.page_count AS ed_pages,
+    chosen_edition.isbn AS ed_isbn,
+    chosen_edition.cover_id AS ed_cover_id,
+    chosen_edition.language AS ed_language,
+    chosen_edition.format AS ed_format
+FROM user_book
+JOIN book ON book.work_key = user_book.work_key
+LEFT JOIN chosen_edition ON chosen_edition.work_key = user_book.work_key;
+
+selectAllEntries:
+SELECT * FROM library_entry ORDER BY last_updated DESC;
+
+selectEntryByKey:
+SELECT * FROM library_entry WHERE work_key = ?;
+
+countUpNext:
+SELECT COUNT(*) FROM user_book WHERE up_next_since IS NOT NULL;
+
+insertIfAbsent:
+INSERT OR IGNORE INTO user_book (
+    work_key, status, date_added, date_started, date_finished, current_page,
+    total_pages, rating_quarters, notes, last_updated
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+update:
+UPDATE user_book SET
+    status = ?,
+    date_started = ?,
+    date_finished = ?,
+    current_page = ?,
+    total_pages = ?,
+    rating_quarters = ?,
+    notes = ?,
+    last_updated = ?,
+    is_owned = ?,
+    is_favorite = ?,
+    up_next_since = ?,
+    moods = ?,
+    pace = ?,
+    tags = ?,
+    format = ?,
+    content_warnings = ?
+WHERE work_key = ?;
+
+deleteByKey:
+DELETE FROM user_book WHERE work_key = ?;
+
+deleteAll:
+DELETE FROM user_book;

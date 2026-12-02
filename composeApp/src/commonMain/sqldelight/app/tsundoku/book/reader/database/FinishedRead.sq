@@ -1,0 +1,29 @@
+-- One row each time a book is finished. user_book only holds the current
+-- state, so a re-read would otherwise overwrite the earlier finish; reading
+-- history and statistics are built from these rows instead.
+CREATE TABLE finished_read (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    work_key TEXT NOT NULL REFERENCES user_book(work_key),
+    date_started INTEGER,
+    date_finished INTEGER NOT NULL
+);
+
+CREATE INDEX finished_read_work_index ON finished_read(work_key);
+
+selectAll:
+SELECT * FROM finished_read ORDER BY date_finished DESC, id DESC;
+
+insert:
+INSERT INTO finished_read (work_key, date_started, date_finished) VALUES (?, ?, ?);
+
+-- Undoes the most recent finish, for when "Finished" was set by mistake
+deleteLatestForKey:
+DELETE FROM finished_read WHERE id = (
+    SELECT id FROM finished_read WHERE work_key = ? ORDER BY date_finished DESC, id DESC LIMIT 1
+);
+
+deleteByKey:
+DELETE FROM finished_read WHERE work_key = ?;
+
+deleteAll:
+DELETE FROM finished_read;

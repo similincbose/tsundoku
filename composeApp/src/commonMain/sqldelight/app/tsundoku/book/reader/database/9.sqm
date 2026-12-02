@@ -1,0 +1,51 @@
+-- Version 9 -> 10: Google Books covers, for books Open Library doesn't have.
+-- Additive only: existing rows keep everything and get a null cover_url.
+ALTER TABLE book ADD COLUMN cover_url TEXT;
+
+DROP VIEW library_entry;
+
+CREATE VIEW library_entry AS
+SELECT
+    user_book.work_key,
+    user_book.status,
+    user_book.date_added,
+    user_book.date_started,
+    user_book.date_finished,
+    user_book.current_page,
+    user_book.total_pages,
+    user_book.rating_quarters,
+    user_book.notes,
+    user_book.last_updated,
+    user_book.is_owned,
+    user_book.is_favorite,
+    user_book.up_next_since,
+    user_book.moods,
+    user_book.pace,
+    user_book.tags,
+    user_book.format,
+    user_book.content_warnings,
+    book.title,
+    book.authors,
+    book.cover_id,
+    book.description,
+    book.isbn,
+    book.publisher,
+    book.publication_year,
+    book.page_count,
+    book.subjects,
+    book.edition_key,
+    book.description_source,
+    book.page_count_source,
+    book.cover_url,
+    chosen_edition.edition_key AS ed_key,
+    chosen_edition.title AS ed_title,
+    chosen_edition.publisher AS ed_publisher,
+    chosen_edition.publication_year AS ed_year,
+    chosen_edition.page_count AS ed_pages,
+    chosen_edition.isbn AS ed_isbn,
+    chosen_edition.cover_id AS ed_cover_id,
+    chosen_edition.language AS ed_language,
+    chosen_edition.format AS ed_format
+FROM user_book
+JOIN book ON book.work_key = user_book.work_key
+LEFT JOIN chosen_edition ON chosen_edition.work_key = user_book.work_key;

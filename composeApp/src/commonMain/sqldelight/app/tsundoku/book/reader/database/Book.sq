@@ -1,0 +1,41 @@
+-- Open Library metadata, cached so a saved book opens offline. Keyed by the
+-- work id ("OL893414W") because a work stays stable across editions, which is
+-- what makes it safe to use as the duplicate guard for the library.
+-- Personal reading data lives in user_book, never here.
+CREATE TABLE book (
+    work_key TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    -- Newline separated. Names never contain one, and it keeps this table flat.
+    authors TEXT NOT NULL,
+    cover_id INTEGER,
+    description TEXT,
+    isbn TEXT,
+    publisher TEXT,
+    publication_year INTEGER,
+    page_count INTEGER,
+    subjects TEXT NOT NULL,
+    edition_key TEXT,
+    cached_at INTEGER NOT NULL,
+    -- Where the description and page count came from when not Open Library
+    -- ("GOOGLE_BOOKS"), so the page can say so; null means Open Library.
+    description_source TEXT,
+    page_count_source TEXT,
+    -- A cover from outside Open Library (Google Books), for books with no cover_id
+    cover_url TEXT
+);
+
+selectByKey:
+SELECT * FROM book WHERE work_key = ?;
+
+upsert:
+INSERT OR REPLACE INTO book (
+    work_key, title, authors, cover_id, description, isbn, publisher,
+    publication_year, page_count, subjects, edition_key, cached_at,
+    description_source, page_count_source, cover_url
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteByKey:
+DELETE FROM book WHERE work_key = ?;
+
+deleteAll:
+DELETE FROM book;
