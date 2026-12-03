@@ -1,93 +1,88 @@
 package app.tsundoku.book.reader.ui.bookdetails
 
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAddCheck
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.ui.graphics.vector.ImageVector
-import app.tsundoku.book.reader.data.models.Mood
-import app.tsundoku.book.reader.data.models.isGoogleBooksKey
-import app.tsundoku.book.reader.data.models.isManualKey
-import app.tsundoku.book.reader.data.models.isOpenLibraryKey
-import app.tsundoku.book.reader.data.models.toGoogleVolumeId
-import app.tsundoku.book.reader.data.models.Pace
-import app.tsundoku.book.reader.data.models.SeriesLabel
-import app.tsundoku.book.reader.data.models.withEdition
-import app.tsundoku.book.reader.ui.components.RatingFineTune
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAddCheck
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.InputChip
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,26 +90,42 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tsundoku.book.reader.data.models.Book
-import app.tsundoku.book.reader.data.repo.MoodSuggestion
 import app.tsundoku.book.reader.data.models.BookFormat
+import app.tsundoku.book.reader.data.models.BookSummary
 import app.tsundoku.book.reader.data.models.ContentWarnings
 import app.tsundoku.book.reader.data.models.DataSource
 import app.tsundoku.book.reader.data.models.LibraryEntry
+import app.tsundoku.book.reader.data.models.Mood
+import app.tsundoku.book.reader.data.models.Pace
 import app.tsundoku.book.reader.data.models.ReadingStatus
+import app.tsundoku.book.reader.data.models.SeriesLabel
+import app.tsundoku.book.reader.data.models.isGoogleBooksKey
+import app.tsundoku.book.reader.data.models.isManualKey
+import app.tsundoku.book.reader.data.models.isOpenLibraryKey
+import app.tsundoku.book.reader.data.models.toGoogleVolumeId
+import app.tsundoku.book.reader.data.models.withEdition
+import app.tsundoku.book.reader.data.repo.MoodSuggestion
 import app.tsundoku.book.reader.ui.components.BookCover
 import app.tsundoku.book.reader.ui.components.BookTile
-import app.tsundoku.book.reader.data.models.BookSummary
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyRow
 import app.tsundoku.book.reader.ui.components.CoverViewer
 import app.tsundoku.book.reader.ui.components.ErrorState
 import app.tsundoku.book.reader.ui.components.Eyebrow
 import app.tsundoku.book.reader.ui.components.NotesSheet
+import app.tsundoku.book.reader.ui.components.RatingFineTune
 import app.tsundoku.book.reader.ui.components.RatingPicker
+import app.tsundoku.book.reader.ui.components.RatingStars
+import app.tsundoku.book.reader.ui.components.formatRating
 import app.tsundoku.book.reader.ui.components.ReadingProgressSummary
 import app.tsundoku.book.reader.ui.components.StatusSheet
 import app.tsundoku.book.reader.ui.theme.Spacing
@@ -124,8 +135,16 @@ import app.tsundoku.book.reader.utils.DateLabels
 
 private const val COLLAPSED_DESCRIPTION_LINES = 6
 
-/** The strip behind the floating back and remove buttons: their 48 dp, padding, and a fade. */
+/** The strip behind the floating back and menu buttons: their 48 dp, padding, and a fade. */
 private val FLOATING_HEADER_HEIGHT = 80.dp
+
+/** Room above the hero so the cover clears the floating buttons (48 dp plus their padding). */
+private val HERO_TOP_CLEARANCE = 64.dp
+
+private val HERO_COVER_WIDTH = 96.dp
+
+/** The label column of the "your copy" rows: wide enough for "Warnings" at large font sizes. */
+private val COPY_LABEL_WIDTH = 92.dp
 
 @Composable
 fun BookDetailsScreen(
@@ -139,7 +158,7 @@ fun BookDetailsScreen(
     val state by viewModel.uiState
     val snackbarHostState = remember { SnackbarHostState() }
     var showStatusSheet by remember { mutableStateOf(false) }
-    var showNotesSheet by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     // Once the page moves, a fade sits behind the floating buttons so text slides under it
@@ -167,13 +186,24 @@ fun BookDetailsScreen(
                 onSetStatus = viewModel::setStatus,
                 onChooseShelf = { showStatusSheet = true },
                 onOpenTracker = { onOpenTracker(book.workKey) },
-                onRatingChange = viewModel::setRating,
-                onEditNotes = { showNotesSheet = true },
-                onToggleUpNext = viewModel::toggleUpNext,
-                onToggleOwned = viewModel::toggleOwned,
-                onToggleFavorite = viewModel::toggleFavorite,
-                onToggleMood = viewModel::toggleMood,
-                onSelectPace = viewModel::selectPace,
+                copy = CopyActions(
+                    onRatingChange = viewModel::setRating,
+                    onSaveNotes = viewModel::saveNotes,
+                    onToggleUpNext = viewModel::toggleUpNext,
+                    onToggleOwned = viewModel::toggleOwned,
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onToggleMood = viewModel::toggleMood,
+                    onSelectPace = viewModel::selectPace,
+                    allTags = state.allTags,
+                    onAddTag = viewModel::addTag,
+                    onRemoveTag = viewModel::removeTag,
+                    allWarnings = state.allWarnings,
+                    onAddWarning = viewModel::addWarning,
+                    onRemoveWarning = viewModel::removeWarning,
+                    onSetFormat = viewModel::setFormat,
+                    // Only Open Library has a list of editions to choose from
+                    onChooseEdition = { onChooseEdition(book.workKey) }.takeIf { book.workKey.isOpenLibraryKey }
+                ),
                 moodHelp = MoodHelp(
                     isAvailable = state.canSuggestMoods,
                     isLoading = state.isSuggestingMoods,
@@ -182,18 +212,10 @@ fun BookDetailsScreen(
                     onAccept = viewModel::acceptMoodSuggestion,
                     onDismiss = viewModel::dismissMoodSuggestion
                 ),
-                allTags = state.allTags,
-                onAddTag = viewModel::addTag,
-                onRemoveTag = viewModel::removeTag,
-                allWarnings = state.allWarnings,
-                onAddWarning = viewModel::addWarning,
-                onRemoveWarning = viewModel::removeWarning,
-                onSetFormat = viewModel::setFormat,
                 similarGenre = state.similarGenre,
                 similarBooks = state.similarBooks,
                 series = state.series,
                 onBookClick = onBookClick,
-                onChooseEdition = { onChooseEdition(book.workKey) },
                 onEditBook = { onEditBook(book.workKey) }
             )
 
@@ -228,17 +250,30 @@ fun BookDetailsScreen(
         }
 
         // Removing takes the book's progress, notes and history with it, so it sits
-        // apart from the everyday shelf choices and asks first
+        // behind a menu, away from the everyday choices, and asks first
         if (state.isInLibrary) {
-            IconButton(
-                onClick = { confirmRemove = true },
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .windowInsetsPadding(floatingButtonInsets)
                     .padding(Spacing.xs)
-                    .background(raisedSurface.copy(alpha = 0.9f), CircleShape)
             ) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove from library")
+                IconButton(
+                    onClick = { showMenu = true },
+                    modifier = Modifier.background(raisedSurface.copy(alpha = 0.9f), CircleShape)
+                ) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = "More options")
+                }
+                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, containerColor = raisedSurface) {
+                    DropdownMenuItem(
+                        text = { Text("Remove from library", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            showMenu = false
+                            confirmRemove = true
+                        }
+                    )
+                }
             }
         }
 
@@ -285,18 +320,29 @@ fun BookDetailsScreen(
             dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Keep", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         )
     }
-    if (showNotesSheet && book != null) {
-        NotesSheet(
-            bookTitle = book.title,
-            initialNotes = state.entry?.notes.orEmpty(),
-            onSave = {
-                viewModel.saveNotes(it)
-                showNotesSheet = false
-            },
-            onDismiss = { showNotesSheet = false }
-        )
-    }
 }
+
+/** Everything the reader can change about their copy, bundled so the content takes one argument. */
+private class CopyActions(
+    val onRatingChange: (Double?) -> Unit,
+    val onSaveNotes: (String) -> Unit,
+    val onToggleUpNext: () -> Unit,
+    val onToggleOwned: () -> Unit,
+    val onToggleFavorite: () -> Unit,
+    val onToggleMood: (Mood) -> Unit,
+    val onSelectPace: (Pace) -> Unit,
+    val allTags: List<String>,
+    val onAddTag: (String) -> Unit,
+    val onRemoveTag: (String) -> Unit,
+    val allWarnings: List<String>,
+    val onAddWarning: (String) -> Unit,
+    val onRemoveWarning: (String) -> Unit,
+    val onSetFormat: (BookFormat) -> Unit,
+    val onChooseEdition: (() -> Unit)?
+)
+
+/** Which "your copy" sheet is open. */
+private enum class CopySheet { RATING, NOTES, TAGS, FEEL, WARNINGS, EDITION }
 
 @Composable
 private fun BookDetailsContent(
@@ -308,34 +354,24 @@ private fun BookDetailsContent(
     onSetStatus: (ReadingStatus) -> Unit,
     onChooseShelf: () -> Unit,
     onOpenTracker: () -> Unit,
-    onRatingChange: (Double?) -> Unit,
-    onEditNotes: () -> Unit,
-    onToggleUpNext: () -> Unit,
-    onToggleOwned: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onToggleMood: (Mood) -> Unit,
-    onSelectPace: (Pace) -> Unit,
+    copy: CopyActions,
     moodHelp: MoodHelp,
-    allTags: List<String>,
-    onAddTag: (String) -> Unit,
-    onRemoveTag: (String) -> Unit,
-    allWarnings: List<String>,
-    onAddWarning: (String) -> Unit,
-    onRemoveWarning: (String) -> Unit,
-    onSetFormat: (BookFormat) -> Unit,
     similarGenre: String?,
     similarBooks: List<BookSummary>,
     series: SeriesLabel?,
     onBookClick: (String) -> Unit,
-    onChooseEdition: () -> Unit,
     onEditBook: () -> Unit
 ) {
+    var openSheet by remember { mutableStateOf<CopySheet?>(null) }
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = Spacing.xxl)
     ) {
-        item(key = "hero", contentType = "hero") { Hero(book = book, series = series) }
+        item(key = "hero", contentType = "hero") {
+            Hero(book = book, series = series, entry = entry, onChooseShelf = onChooseShelf)
+        }
 
         if (isShowingSavedCopy) {
             item(key = "saved-copy", contentType = "saved-copy") {
@@ -373,47 +409,13 @@ private fun BookDetailsContent(
             item(key = "shelf-extras", contentType = "shelf-extras") {
                 ShelfExtras(
                     entry = entry,
-                    onToggleUpNext = onToggleUpNext,
-                    onToggleOwned = onToggleOwned,
-                    onToggleFavorite = onToggleFavorite
+                    onToggleUpNext = copy.onToggleUpNext,
+                    onToggleOwned = copy.onToggleOwned,
+                    onToggleFavorite = copy.onToggleFavorite
                 )
             }
-            item(key = "personal", contentType = "personal") { PersonalSection(entry = entry, onRatingChange = onRatingChange, onEditNotes = onEditNotes) }
-            item(key = "tags", contentType = "labels") {
-                LabelSection(
-                    title = "Your tags",
-                    kind = "tag",
-                    emptyText = "Group books your own way, like \"book club\" or \"comfort reads\". Tags become Library filters.",
-                    labels = entry.tags,
-                    suggestions = allTags,
-                    maxLength = LibraryEntry.MAX_TAG_LENGTH,
-                    onAdd = onAddTag,
-                    onRemove = onRemoveTag
-                )
-            }
-            item(key = "warnings", contentType = "labels") {
-                LabelSection(
-                    title = "Content warnings",
-                    kind = "warning",
-                    emptyText = "Note anything worth knowing before reading, for you or anyone you lend it to.",
-                    labels = entry.contentWarnings,
-                    suggestions = allWarnings,
-                    maxLength = ContentWarnings.MAX_LENGTH,
-                    onAdd = onAddWarning,
-                    onRemove = onRemoveWarning
-                )
-            }
-            item(key = "edition", contentType = "edition") {
-                YourEdition(
-                    entry = entry,
-                    // Only Open Library has a list of editions to choose from
-                    onChoose = onChooseEdition.takeIf { book.workKey.isOpenLibraryKey },
-                    onSetFormat = onSetFormat
-                )
-            }
-            // Mood and pace only mean something once the reader has opened the book
-            if (entry.status != ReadingStatus.WANT_TO_READ) {
-                item(key = "feel", contentType = "feel") { FeelSection(entry = entry, onToggleMood = onToggleMood, onSelectPace = onSelectPace, help = moodHelp) }
+            item(key = "your-copy", contentType = "your-copy") {
+                YourCopy(entry = entry, canChooseEdition = copy.onChooseEdition != null, onOpen = { openSheet = it })
             }
         }
 
@@ -430,6 +432,58 @@ private fun BookDetailsContent(
 
         if (similarGenre != null && similarBooks.isNotEmpty()) {
             item(key = "more-like-this", contentType = "more-like-this") { MoreLikeThis(genre = similarGenre, books = similarBooks, onBookClick = onBookClick) }
+        }
+    }
+
+    // The entry can vanish while a sheet is open (removed from the library); the sheet goes with it
+    val dismiss = { openSheet = null }
+    if (entry != null) {
+        when (openSheet) {
+            CopySheet.RATING -> RatingSheet(rating = entry.rating, onRatingChange = copy.onRatingChange, onDismiss = dismiss)
+            CopySheet.NOTES -> NotesSheet(
+                bookTitle = book.title,
+                initialNotes = entry.notes.orEmpty(),
+                onSave = {
+                    copy.onSaveNotes(it)
+                    dismiss()
+                },
+                onDismiss = dismiss
+            )
+            CopySheet.TAGS -> LabelSheet(
+                title = "Your tags",
+                kind = "tag",
+                emptyText = "Group books your own way, like \"book club\" or \"comfort reads\". Tags become Library filters.",
+                labels = entry.tags,
+                suggestions = copy.allTags,
+                maxLength = LibraryEntry.MAX_TAG_LENGTH,
+                onAdd = copy.onAddTag,
+                onRemove = copy.onRemoveTag,
+                onDismiss = dismiss
+            )
+            CopySheet.WARNINGS -> LabelSheet(
+                title = "Content warnings",
+                kind = "warning",
+                emptyText = "Note anything worth knowing before reading, for you or anyone you lend it to.",
+                labels = entry.contentWarnings,
+                suggestions = copy.allWarnings,
+                maxLength = ContentWarnings.MAX_LENGTH,
+                onAdd = copy.onAddWarning,
+                onRemove = copy.onRemoveWarning,
+                onDismiss = dismiss
+            )
+            CopySheet.FEEL -> FeelSheet(entry = entry, onToggleMood = copy.onToggleMood, onSelectPace = copy.onSelectPace, help = moodHelp, onDismiss = dismiss)
+            CopySheet.EDITION -> EditionSheet(
+                entry = entry,
+                onChoose = copy.onChooseEdition?.let { choose ->
+                    {
+                        dismiss()
+                        choose()
+                    }
+                },
+                onSetFormat = copy.onSetFormat,
+                onDismiss = dismiss
+            )
+            null -> Unit
         }
     }
 }
@@ -466,15 +520,19 @@ private fun MoreLikeThis(genre: String, books: List<BookSummary>, onBookClick: (
     }
 }
 
+/**
+ * Cover beside the title rather than above it: the title, facts and shelf fit in
+ * the cover's height, so the reader's own data starts on the first screen.
+ */
 @Composable
-private fun Hero(book: Book, series: SeriesLabel?) {
-    Column(
+private fun Hero(book: Book, series: SeriesLabel?, entry: LibraryEntry?, onChooseShelf: () -> Unit) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .statusBarsPadding()
-            .padding(top = Spacing.xxl, bottom = Spacing.lg, start = Spacing.screen, end = Spacing.screen),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(top = HERO_TOP_CLEARANCE, bottom = Spacing.lg, start = Spacing.screen, end = Spacing.screen),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         var showCover by remember { mutableStateOf(false) }
         val hasCover = CoverUrls.of(book.coverId, book.isbn, CoverUrls.Size.LARGE, book.coverUrl) != null
@@ -484,51 +542,67 @@ private fun Hero(book: Book, series: SeriesLabel?) {
             isbn = book.isbn,
             coverUrl = book.coverUrl,
             size = CoverUrls.Size.LARGE,
-            elevation = 10.dp,
+            elevation = 6.dp,
             modifier = Modifier
-                .width(168.dp)
+                .width(HERO_COVER_WIDTH)
                 .then(if (hasCover) Modifier.clickable(onClickLabel = "Enlarge cover") { showCover = true } else Modifier)
         )
         if (showCover) {
             CoverViewer(title = book.title, coverId = book.coverId, isbn = book.isbn, coverUrl = book.coverUrl, onDismiss = { showCover = false })
         }
-        series?.let {
-            Text(
-                text = it.text,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = Spacing.lg)
+        Column(modifier = Modifier.weight(1f)) {
+            series?.let {
+                Text(
+                    text = it.text,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = Spacing.xxs)
+                )
+            }
+            Text(text = book.title, style = MaterialTheme.typography.headlineSmall)
+            if (book.authors.isNotEmpty()) {
+                Text(
+                    text = book.authorLine,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.xxs)
+                )
+            }
+            val facts = listOfNotNull(
+                book.publicationYear?.toString(),
+                book.pageCount?.let { "$it pages" },
+                entry?.format?.label
             )
-        }
-        Text(
-            text = book.title,
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = if (series != null) Spacing.xxs else Spacing.lg)
-        )
-        if (book.authors.isNotEmpty()) {
-            Text(
-                text = book.authorLine,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = Spacing.xxs)
-            )
-        }
-        val facts = listOfNotNull(
-            book.publicationYear?.toString(),
-            book.pageCount?.let { "$it pages" }
-        )
-        if (facts.isNotEmpty()) {
-            Text(
-                text = facts.joinToString("  ·  "),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.padding(top = Spacing.xs)
-            )
+            if (facts.isNotEmpty()) {
+                Text(
+                    text = facts.joinToString("  ·  "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(top = Spacing.xs)
+                )
+            }
+            if (entry != null) {
+                ShelfChip(status = entry.status, onClick = onChooseShelf, modifier = Modifier.padding(top = Spacing.sm))
+            }
         }
     }
+}
+
+/** The book's shelf, worn as a label that opens the shelf sheet. */
+@Composable
+private fun ShelfChip(status: ReadingStatus, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = true,
+        onClick = onClick,
+        label = { Text(status.label) },
+        trailingIcon = { Icon(Icons.Outlined.ExpandMore, contentDescription = "Change shelf", modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
+        modifier = modifier
+    )
 }
 
 @Composable
@@ -554,8 +628,6 @@ private fun Actions(
             }
             return@Column
         }
-
-        ShelfButton(status = entry.status, onClick = onChooseShelf)
 
         when (entry.status) {
             ReadingStatus.READING -> {
@@ -591,7 +663,7 @@ private fun Actions(
 }
 
 /**
- * The back and remove buttons float over the page's top corners: clear of the
+ * The back and menu buttons float over the page's top corners: clear of the
  * status bar, and in landscape of a side camera cutout or 3-button navigation bar.
  */
 private val floatingButtonInsets: WindowInsets
@@ -618,63 +690,50 @@ private fun ActionPair(primary: String, onPrimary: () -> Unit, secondary: String
     }
 }
 
+/**
+ * Everything the reader has recorded, one line each. A line shows what's there
+ * (or "Add" when nothing is) and opens a sheet to change it, so an empty part
+ * costs one row instead of a paragraph of explanation.
+ */
 @Composable
-private fun ShelfButton(status: ReadingStatus, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Eyebrow(text = "On your shelf")
-            Text(text = status.label, style = MaterialTheme.typography.titleMedium)
-        }
-        Icon(Icons.Outlined.ExpandMore, contentDescription = "Change shelf")
-    }
-}
-
-@Composable
-private fun PersonalSection(
-    entry: LibraryEntry,
-    onRatingChange: (Double?) -> Unit,
-    onEditNotes: () -> Unit
-) {
-    Column(modifier = Modifier.padding(horizontal = Spacing.screen)) {
-        SectionDivider()
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Eyebrow(text = "Your rating", modifier = Modifier.weight(1f))
-            // Fine-tuning only means something once a star has set a rating; the
-            // minimum height keeps the stars from jumping when it appears
+private fun YourCopy(entry: LibraryEntry, canChooseEdition: Boolean, onOpen: (CopySheet) -> Unit) {
+    Column(modifier = Modifier.padding(top = Spacing.xs)) {
+        CopyRow(label = "Rating", onClick = { onOpen(CopySheet.RATING) }) {
             val rating = entry.rating
-            Box(modifier = Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) {
-                if (rating != null) {
-                    // Pulled right so the plus button's icon lines up with the screen edge
-                    RatingFineTune(rating = rating, onRatingChange = onRatingChange, modifier = Modifier.offset(x = 12.dp))
+            if (rating == null) {
+                AddText()
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    RatingStars(rating = rating, starSize = 18.dp)
+                    Text(formatRating(rating), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        // Pulled left so the first star lines up with the text despite its touch target
-        RatingPicker(rating = entry.rating, onRatingChange = onRatingChange, modifier = Modifier.offset(x = (-12).dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Eyebrow(text = "Your notes", modifier = Modifier.weight(1f))
-            TextButton(onClick = onEditNotes) { Text(if (entry.notes == null) "Add" else "Edit") }
+        CopyRow(label = "Notes", onClick = { onOpen(CopySheet.NOTES) }) {
+            SummaryText(entry.notes?.lineSequence()?.firstOrNull { it.isNotBlank() })
         }
-        Text(
-            text = entry.notes ?: "Nothing written yet.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (entry.notes == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.clickable(onClick = onEditNotes)
-        )
+        CopyRow(label = "Tags", onClick = { onOpen(CopySheet.TAGS) }) {
+            SummaryText(entry.tags.joinToString(", ").ifEmpty { null })
+        }
+        // Mood and pace only mean something once the reader has opened the book
+        if (entry.status != ReadingStatus.WANT_TO_READ) {
+            CopyRow(label = "How it felt", onClick = { onOpen(CopySheet.FEEL) }) {
+                val parts = listOfNotNull(
+                    entry.moods.joinToString(", ") { it.label }.ifEmpty { null },
+                    entry.pace?.let { "${it.label} pace" }
+                )
+                SummaryText(parts.joinToString("  ·  ").ifEmpty { null })
+            }
+        }
+        CopyRow(label = "Warnings", onClick = { onOpen(CopySheet.WARNINGS) }) {
+            SummaryText(entry.contentWarnings.joinToString(", ").ifEmpty { null })
+        }
+        CopyRow(label = "Edition", onClick = { onOpen(CopySheet.EDITION) }) {
+            val edition = entry.edition?.summary?.ifEmpty { "Chosen edition" }
+                ?: if (canChooseEdition) "Usual edition" else null
+            SummaryText(listOfNotNull(entry.format.label, edition).joinToString("  ·  "))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = Spacing.screen))
 
         val dates = listOfNotNull(
             "Added ${DateLabels.date(entry.dateAdded)}",
@@ -685,8 +744,261 @@ private fun PersonalSection(
             text = dates.joinToString("  ·  "),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(top = Spacing.md)
+            modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.sm)
         )
+    }
+}
+
+@Composable
+private fun CopyRow(label: String, onClick: () -> Unit, value: @Composable () -> Unit) {
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(horizontal = Spacing.screen))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clickable(onClickLabel = "Edit ${label.lowercase()}", onClick = onClick)
+                .padding(horizontal = Spacing.screen, vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(COPY_LABEL_WIDTH)
+            )
+            Box(modifier = Modifier.weight(1f)) { value() }
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/** One line of what the reader recorded, or "Add" when there's nothing yet. */
+@Composable
+private fun SummaryText(text: String?) {
+    if (text == null) {
+        AddText()
+    } else {
+        Text(text = text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun AddText() {
+    Text(text = "Add", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+}
+
+/** Shared frame for the "your copy" sheets: a serif title, the content, then Done. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CopySheetFrame(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = raisedSurface) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = Spacing.screen),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleLarge)
+            content()
+            Row(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.md), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Done") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RatingSheet(rating: Double?, onRatingChange: (Double?) -> Unit, onDismiss: () -> Unit) {
+    CopySheetFrame(title = "Your rating", onDismiss = onDismiss) {
+        // Pulled left so the first star lines up with the title despite its touch target
+        RatingPicker(rating = rating, onRatingChange = onRatingChange, modifier = Modifier.offset(x = (-12).dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Fine-tune by a quarter star",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            RatingFineTune(rating = rating, onRatingChange = onRatingChange, modifier = Modifier.offset(x = 12.dp))
+        }
+        if (rating != null) {
+            TextButton(onClick = { onRatingChange(null) }, contentPadding = PaddingValues(0.dp)) { Text("Clear rating") }
+        }
+    }
+}
+
+/** The reader's own labels for the book (tags or content warnings), with suggestions. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabelSheet(
+    title: String,
+    kind: String,
+    emptyText: String,
+    labels: List<String>,
+    suggestions: List<String>,
+    maxLength: Int,
+    onAdd: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var text by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    // An empty list means the reader came to add one, so the keyboard is ready
+    LaunchedEffect(Unit) { if (labels.isEmpty()) focusRequester.requestFocus() }
+    val add = {
+        if (text.isNotBlank()) {
+            onAdd(text.trim())
+            text = ""
+        }
+    }
+    val matching = suggestions
+        .filterNot { suggestion -> labels.any { it.equals(suggestion, ignoreCase = true) } }
+        .filter { it.contains(text.trim(), ignoreCase = true) }
+        .take(8)
+
+    CopySheetFrame(title = title, onDismiss = onDismiss) {
+        if (labels.isEmpty()) {
+            Text(text = emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                labels.forEach { label ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemove(label) },
+                        label = { Text(label) },
+                        trailingIcon = {
+                            Icon(Icons.Outlined.Close, contentDescription = "Remove $kind $label", modifier = Modifier.size(16.dp))
+                        }
+                    )
+                }
+            }
+        }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(maxLength) },
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+            label = { Text("New $kind") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            trailingIcon = {
+                TextButton(onClick = add, enabled = text.isNotBlank()) { Text("Add") }
+            }
+        )
+        if (matching.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                matching.forEach { suggestion ->
+                    SuggestionChip(onClick = { onAdd(suggestion) }, label = { Text(suggestion) })
+                }
+            }
+        }
+    }
+}
+
+/** The reader's own mood tags and pace, which feed the Stats screen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FeelSheet(
+    entry: LibraryEntry,
+    onToggleMood: (Mood) -> Unit,
+    onSelectPace: (Pace) -> Unit,
+    help: MoodHelp,
+    onDismiss: () -> Unit
+) {
+    CopySheetFrame(title = "How it felt", onDismiss = onDismiss) {
+        help.suggestion?.let { suggestion ->
+            MoodSuggestionCard(suggestion = suggestion, onAccept = help.onAccept, onDismiss = help.onDismiss)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(text = "Mood", modifier = Modifier.weight(1f))
+            if (help.isAvailable) {
+                TextButton(onClick = help.onSuggest, enabled = !help.isLoading) {
+                    Text(if (help.isLoading) "Thinking..." else "Suggest")
+                }
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+        ) {
+            Mood.entries.forEach { mood ->
+                FilterChip(
+                    selected = mood in entry.moods,
+                    onClick = { onToggleMood(mood) },
+                    label = { Text(mood.label) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                )
+            }
+        }
+        Eyebrow(text = "Pace", modifier = Modifier.padding(top = Spacing.xs))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            Pace.entries.forEachIndexed { index, pace ->
+                SegmentedButton(
+                    selected = entry.pace == pace,
+                    onClick = { onSelectPace(pace) },
+                    shape = SegmentedButtonDefaults.itemShape(index, Pace.entries.size)
+                ) {
+                    Text(pace.label)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Which printing the reader has. Until they choose, the details and page count
+ * are Open Library's default edition, which may not match the copy in hand.
+ */
+@Composable
+private fun EditionSheet(entry: LibraryEntry, onChoose: (() -> Unit)?, onSetFormat: (BookFormat) -> Unit, onDismiss: () -> Unit) {
+    val edition = entry.edition
+    CopySheetFrame(title = "Your edition", onDismiss = onDismiss) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            BookFormat.entries.forEachIndexed { index, format ->
+                SegmentedButton(
+                    selected = entry.format == format,
+                    onClick = { onSetFormat(format) },
+                    shape = SegmentedButtonDefaults.itemShape(index, BookFormat.entries.size)
+                ) { Text(format.label) }
+            }
+        }
+        if (edition == null) {
+            if (onChoose != null) {
+                Text(
+                    text = "Showing Open Library's usual edition. Choose yours so the cover and page count match your copy.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                Text(text = edition.summary.ifEmpty { "Chosen edition" }, style = MaterialTheme.typography.titleSmall)
+                val facts = listOfNotNull(edition.pageCount?.let { "$it pages" }, edition.languageName, edition.isbn?.let { "ISBN $it" })
+                if (facts.isNotEmpty()) {
+                    Text(
+                        text = facts.joinToString("  ·  "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+        }
+        if (onChoose != null) {
+            OutlinedButton(onClick = onChoose, modifier = Modifier.fillMaxWidth()) {
+                Text(if (edition == null) "Choose edition" else "Change edition")
+            }
+        }
     }
 }
 
@@ -695,9 +1007,8 @@ private fun Description(text: String, source: DataSource) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var isOverflowing by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.padding(horizontal = Spacing.screen).animateContentSize()) {
-        SectionDivider()
-        Eyebrow(text = "About this book", modifier = Modifier.padding(top = Spacing.md, bottom = Spacing.xs))
+    Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg).animateContentSize()) {
+        SectionHeading("About this book")
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
@@ -738,14 +1049,10 @@ private fun Metadata(book: Book, onEdit: (() -> Unit)?) {
             else -> "Open Library" to book.workKey
         }
     )
-    Column(modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md)) {
-        SectionDivider()
-        Row(modifier = Modifier.fillMaxWidth().padding(top = Spacing.md, bottom = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(text = "Details", modifier = Modifier.weight(1f))
-            if (onEdit != null) TextButton(onClick = onEdit) { Text("Edit") }
-        }
+    Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg)) {
+        SectionHeading("Details", action = onEdit?.let { { TextButton(onClick = it) { Text("Edit") } } })
         rows.forEach { (label, value) ->
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xxs)) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
@@ -761,8 +1068,7 @@ private fun Metadata(book: Book, onEdit: (() -> Unit)?) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Subjects(subjects: List<String>) {
-    Column(modifier = Modifier.padding(horizontal = Spacing.screen)) {
-        Eyebrow(text = "Subjects", modifier = Modifier.padding(bottom = Spacing.xs))
+    Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.md)) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -775,146 +1081,6 @@ private fun Subjects(subjects: List<String>) {
                     modifier = Modifier
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(6.dp))
                         .padding(horizontal = Spacing.xs, vertical = Spacing.xxs)
-                )
-            }
-        }
-    }
-}
-
-/** The reader's own labels for the book (tags or content warnings), with suggestions. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LabelSection(
-    title: String,
-    kind: String,
-    emptyText: String,
-    labels: List<String>,
-    suggestions: List<String>,
-    maxLength: Int,
-    onAdd: (String) -> Unit,
-    onRemove: (String) -> Unit
-) {
-    val tags = labels
-    var showDialog by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg)) {
-        SectionDivider()
-        Row(modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(text = title, modifier = Modifier.weight(1f))
-            TextButton(onClick = { showDialog = true }) { Text("Add $kind") }
-        }
-        if (tags.isEmpty()) {
-            Text(
-                text = emptyText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                tags.forEach { tag ->
-                    InputChip(
-                        selected = false,
-                        onClick = { onRemove(tag) },
-                        label = { Text(tag) },
-                        trailingIcon = {
-                            Icon(Icons.Outlined.Close, contentDescription = "Remove $kind $tag", modifier = Modifier.size(16.dp))
-                        }
-                    )
-                }
-            }
-        }
-    }
-    if (showDialog) {
-        TagDialog(
-            kind = kind,
-            maxLength = maxLength,
-            suggestions = suggestions.filterNot { suggestion -> tags.any { it.equals(suggestion, ignoreCase = true) } },
-            onAdd = {
-                onAdd(it)
-                showDialog = false
-            },
-            onDismiss = { showDialog = false }
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TagDialog(kind: String, maxLength: Int, suggestions: List<String>, onAdd: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    val matching = suggestions.filter { it.contains(text.trim(), ignoreCase = true) }.take(8)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add a $kind") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(maxLength) },
-                    modifier = Modifier.focusRequester(focusRequester),
-                    label = { Text(kind.replaceFirstChar { it.uppercase() }) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onAdd(text) })
-                )
-                if (matching.isNotEmpty()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        matching.forEach { suggestion ->
-                            SuggestionChip(onClick = { onAdd(suggestion) }, label = { Text(suggestion) })
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onAdd(text) }, enabled = text.isNotBlank()) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-/**
- * Which printing the reader has. Until they choose, the details and page count
- * are Open Library's default edition, which may not match the copy in hand.
- */
-@Composable
-private fun YourEdition(entry: LibraryEntry, onChoose: (() -> Unit)?, onSetFormat: (BookFormat) -> Unit) {
-    val edition = entry.edition
-    Column(
-        modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg, bottom = Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-    ) {
-        SectionDivider()
-        Row(modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(text = "Your edition", modifier = Modifier.weight(1f))
-            if (onChoose != null) {
-                TextButton(onClick = onChoose) { Text(if (edition == null) "Choose" else "Change") }
-            }
-        }
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
-            BookFormat.entries.forEachIndexed { index, format ->
-                SegmentedButton(
-                    selected = entry.format == format,
-                    onClick = { onSetFormat(format) },
-                    shape = SegmentedButtonDefaults.itemShape(index, BookFormat.entries.size)
-                ) { Text(format.label) }
-            }
-        }
-        if (edition == null) {
-            if (onChoose != null) {
-                Text(
-                    text = "Showing Open Library's usual edition. Choose yours so the cover and page count match your copy.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            Text(text = edition.summary.ifEmpty { "Chosen edition" }, style = MaterialTheme.typography.titleSmall)
-            val facts = listOfNotNull(edition.pageCount?.let { "$it pages" }, edition.languageName, edition.isbn?.let { "ISBN $it" })
-            if (facts.isNotEmpty()) {
-                Text(
-                    text = facts.joinToString("  ·  "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.outline
                 )
             }
         }
@@ -935,7 +1101,7 @@ private fun ShelfExtras(
 ) {
     val canQueue = entry.status != ReadingStatus.READING && entry.status != ReadingStatus.FINISHED
     FlowRow(
-        modifier = Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.sm),
+        modifier = Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.screen, bottom = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
     ) {
         if (canQueue) {
@@ -991,61 +1157,7 @@ private fun ToggleChip(
     )
 }
 
-/** The reader's own mood tags and pace, which feed the Stats screen. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FeelSection(
-    entry: LibraryEntry,
-    onToggleMood: (Mood) -> Unit,
-    onSelectPace: (Pace) -> Unit,
-    help: MoodHelp
-) {
-    Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg, bottom = Spacing.lg)) {
-        SectionDivider()
-        Row(modifier = Modifier.fillMaxWidth().padding(top = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-            Eyebrow(text = "How it felt", modifier = Modifier.weight(1f))
-            if (help.isAvailable) {
-                TextButton(onClick = help.onSuggest, enabled = !help.isLoading) {
-                    Text(if (help.isLoading) "Thinking..." else "Suggest")
-                }
-            }
-        }
-        help.suggestion?.let { suggestion ->
-            MoodSuggestionCard(suggestion = suggestion, onAccept = help.onAccept, onDismiss = help.onDismiss)
-        }
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
-        ) {
-            Mood.entries.forEach { mood ->
-                val selected = mood in entry.moods
-                FilterChip(
-                    selected = selected,
-                    onClick = { onToggleMood(mood) },
-                    label = { Text(mood.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                )
-            }
-        }
-        Eyebrow(text = "Pace", modifier = Modifier.padding(top = Spacing.md, bottom = Spacing.xs))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            Pace.entries.forEachIndexed { index, pace ->
-                SegmentedButton(
-                    selected = entry.pace == pace,
-                    onClick = { onSelectPace(pace) },
-                    shape = SegmentedButtonDefaults.itemShape(index, Pace.entries.size)
-                ) {
-                    Text(pace.label)
-                }
-            }
-        }
-    }
-}
-
-/** The AI mood helper's state and actions, bundled so FeelSection takes one argument. */
+/** The AI mood helper's state and actions, bundled so the feel sheet takes one argument. */
 private class MoodHelp(
     val isAvailable: Boolean,
     val isLoading: Boolean,
@@ -1061,7 +1173,6 @@ private fun MoodSuggestionCard(suggestion: MoodSuggestion, onAccept: () -> Unit,
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = Spacing.sm)
             .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
             .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
@@ -1081,6 +1192,19 @@ private fun MoodSuggestionCard(suggestion: MoodSuggestion, onAccept: () -> Unit,
             TextButton(onClick = onAccept) { Text("Use these") }
             TextButton(onClick = onDismiss) { Text("Dismiss") }
         }
+    }
+}
+
+/** A rule, then a serif heading: sections are told apart by their names, not by labels above them. */
+@Composable
+private fun SectionHeading(text: String, action: (@Composable () -> Unit)? = null) {
+    SectionDivider()
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        action?.invoke()
     }
 }
 
