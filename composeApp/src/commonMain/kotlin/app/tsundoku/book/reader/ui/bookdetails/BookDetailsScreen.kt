@@ -37,6 +37,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -193,6 +195,9 @@ fun BookDetailsScreen(
                     onToggleOwned = viewModel::toggleOwned,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onToggleMood = viewModel::toggleMood,
+                    allCustomMoods = state.allCustomMoods,
+                    onAddCustomMood = viewModel::addCustomMood,
+                    onRemoveCustomMood = viewModel::removeCustomMood,
                     onSelectPace = viewModel::selectPace,
                     allTags = state.allTags,
                     onAddTag = viewModel::addTag,
@@ -330,6 +335,9 @@ private class CopyActions(
     val onToggleOwned: () -> Unit,
     val onToggleFavorite: () -> Unit,
     val onToggleMood: (Mood) -> Unit,
+    val allCustomMoods: List<String>,
+    val onAddCustomMood: (String) -> Unit,
+    val onRemoveCustomMood: (String) -> Unit,
     val onSelectPace: (Pace) -> Unit,
     val allTags: List<String>,
     val onAddTag: (String) -> Unit,
@@ -456,6 +464,7 @@ private fun BookDetailsContent(
                 labels = entry.tags,
                 suggestions = copy.allTags,
                 maxLength = LibraryEntry.MAX_TAG_LENGTH,
+                showAllAsToggles = false,
                 onAdd = copy.onAddTag,
                 onRemove = copy.onRemoveTag,
                 onDismiss = dismiss
@@ -467,11 +476,21 @@ private fun BookDetailsContent(
                 labels = entry.contentWarnings,
                 suggestions = copy.allWarnings,
                 maxLength = ContentWarnings.MAX_LENGTH,
+                showAllAsToggles = true,
                 onAdd = copy.onAddWarning,
                 onRemove = copy.onRemoveWarning,
                 onDismiss = dismiss
             )
-            CopySheet.FEEL -> FeelSheet(entry = entry, onToggleMood = copy.onToggleMood, onSelectPace = copy.onSelectPace, help = moodHelp, onDismiss = dismiss)
+            CopySheet.FEEL -> FeelSheet(
+                entry = entry,
+                allCustomMoods = copy.allCustomMoods,
+                onToggleMood = copy.onToggleMood,
+                onAddCustomMood = copy.onAddCustomMood,
+                onRemoveCustomMood = copy.onRemoveCustomMood,
+                onSelectPace = copy.onSelectPace,
+                help = moodHelp,
+                onDismiss = dismiss
+            )
             CopySheet.EDITION -> EditionSheet(
                 entry = entry,
                 onChoose = copy.onChooseEdition?.let { choose ->
@@ -719,7 +738,7 @@ private fun YourCopy(entry: LibraryEntry, canChooseEdition: Boolean, onOpen: (Co
         if (entry.status != ReadingStatus.WANT_TO_READ) {
             CopyRow(label = "How it felt", onClick = { onOpen(CopySheet.FEEL) }) {
                 val parts = listOfNotNull(
-                    entry.moods.joinToString(", ") { it.label }.ifEmpty { null },
+                    entry.moodLabels.joinToString(", ").ifEmpty { null },
                     entry.pace?.let { "${it.label} pace" }
                 )
                 SummaryText(parts.joinToString("  ·  ").ifEmpty { null })
@@ -803,6 +822,7 @@ private fun CopySheetFrame(title: String, onDismiss: () -> Unit, content: @Compo
             modifier = Modifier
                 .navigationBarsPadding()
                 .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.screen),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
@@ -835,7 +855,12 @@ private fun RatingSheet(rating: Double?, onRatingChange: (Double?) -> Unit, onDi
     }
 }
 
-/** The reader's own labels for the book (tags or content warnings), with suggestions. */
+/**
+ * The reader's own labels for the book (tags or content warnings). With
+ * [showAllAsToggles], every known label is a chip to switch on or off and the
+ * field below adds one of the reader's own; otherwise the chosen labels show
+ * with a remove icon and suggestions appear as the reader types.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LabelSheet(
@@ -845,70 +870,128 @@ private fun LabelSheet(
     labels: List<String>,
     suggestions: List<String>,
     maxLength: Int,
+    showAllAsToggles: Boolean,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var text by remember { mutableStateOf("") }
-    val focusRequester = remember { FocusRequester() }
-    // An empty list means the reader came to add one, so the keyboard is ready
-    LaunchedEffect(Unit) { if (labels.isEmpty()) focusRequester.requestFocus() }
-    val add = {
-        if (text.isNotBlank()) {
-            onAdd(text.trim())
-            text = ""
-        }
-    }
-    val matching = suggestions
-        .filterNot { suggestion -> labels.any { it.equals(suggestion, ignoreCase = true) } }
-        .filter { it.contains(text.trim(), ignoreCase = true) }
-        .take(8)
-
     CopySheetFrame(title = title, onDismiss = onDismiss) {
         if (labels.isEmpty()) {
             Text(text = emptyText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                labels.forEach { label ->
-                    InputChip(
-                        selected = false,
-                        onClick = { onRemove(label) },
-                        label = { Text(label) },
-                        trailingIcon = {
-                            Icon(Icons.Outlined.Close, contentDescription = "Remove $kind $label", modifier = Modifier.size(16.dp))
-                        }
+        }
+        if (showAllAsToggles) {
+            // The book's own labels first, so a custom one never hides among the common list
+            val options = (labels + suggestions).distinctBy { it.lowercase() }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
+            ) {
+                options.forEach { option ->
+                    val chosen = labels.firstOrNull { it.equals(option, ignoreCase = true) }
+                    ChoiceChip(
+                        label = option,
+                        selected = chosen != null,
+                        onClick = { if (chosen != null) onRemove(chosen) else onAdd(option) }
                     )
                 }
             }
-        }
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it.take(maxLength) },
-            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-            label = { Text("New $kind") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
-            trailingIcon = {
-                TextButton(onClick = add, enabled = text.isNotBlank()) { Text("Add") }
+            AddOwnField(kind = kind, maxLength = maxLength, autoFocus = false, onAdd = onAdd)
+        } else {
+            if (labels.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    labels.forEach { label ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onRemove(label) },
+                            label = { Text(label) },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.Close, contentDescription = "Remove $kind $label", modifier = Modifier.size(16.dp))
+                            }
+                        )
+                    }
+                }
             }
-        )
-        if (matching.isNotEmpty()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                matching.forEach { suggestion ->
-                    SuggestionChip(onClick = { onAdd(suggestion) }, label = { Text(suggestion) })
+            var typed by remember { mutableStateOf("") }
+            // An empty list means the reader came to add one, so the keyboard is ready
+            AddOwnField(kind = kind, maxLength = maxLength, autoFocus = labels.isEmpty(), onAdd = onAdd, onTextChange = { typed = it })
+            val matching = suggestions
+                .filterNot { suggestion -> labels.any { it.equals(suggestion, ignoreCase = true) } }
+                .filter { it.contains(typed.trim(), ignoreCase = true) }
+                .take(8)
+            if (matching.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    matching.forEach { suggestion ->
+                        SuggestionChip(onClick = { onAdd(suggestion) }, label = { Text(suggestion) })
+                    }
                 }
             }
         }
     }
 }
 
-/** The reader's own mood tags and pace, which feed the Stats screen. */
+/** A single-line field that adds the reader's own label, mood or warning, then clears. */
+@Composable
+private fun AddOwnField(
+    kind: String,
+    maxLength: Int,
+    autoFocus: Boolean,
+    onAdd: (String) -> Unit,
+    onTextChange: (String) -> Unit = {}
+) {
+    var text by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (autoFocus) focusRequester.requestFocus() }
+    val add = {
+        if (text.isNotBlank()) {
+            onAdd(text.trim())
+            text = ""
+            onTextChange("")
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = {
+            text = it.take(maxLength)
+            onTextChange(text)
+        },
+        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+        label = { Text("Add your own $kind") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { add() }),
+        trailingIcon = {
+            TextButton(onClick = add, enabled = text.isNotBlank()) { Text("Add") }
+        }
+    )
+}
+
+/** An on/off chip in the app's selected colours. */
+@Composable
+private fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+        )
+    )
+}
+
+/**
+ * The reader's moods and pace, which feed the Stats screen. The listed moods
+ * come first, then the reader's own: the ones on this book, and ones they've
+ * used on other books, ready to switch on.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeelSheet(
     entry: LibraryEntry,
+    allCustomMoods: List<String>,
     onToggleMood: (Mood) -> Unit,
+    onAddCustomMood: (String) -> Unit,
+    onRemoveCustomMood: (String) -> Unit,
     onSelectPace: (Pace) -> Unit,
     help: MoodHelp,
     onDismiss: () -> Unit
@@ -930,17 +1013,19 @@ private fun FeelSheet(
             verticalArrangement = Arrangement.spacedBy(Spacing.xxs)
         ) {
             Mood.entries.forEach { mood ->
-                FilterChip(
-                    selected = mood in entry.moods,
-                    onClick = { onToggleMood(mood) },
-                    label = { Text(mood.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
+                ChoiceChip(label = mood.label, selected = mood in entry.moods, onClick = { onToggleMood(mood) })
+            }
+            val ownMoods = (entry.customMoods + allCustomMoods).distinctBy { it.lowercase() }
+            ownMoods.forEach { mood ->
+                val chosen = entry.customMoods.firstOrNull { it.equals(mood, ignoreCase = true) }
+                ChoiceChip(
+                    label = mood,
+                    selected = chosen != null,
+                    onClick = { if (chosen != null) onRemoveCustomMood(chosen) else onAddCustomMood(mood) }
                 )
             }
         }
+        AddOwnField(kind = "mood", maxLength = LibraryEntry.MAX_MOOD_LENGTH, autoFocus = false, onAdd = onAddCustomMood)
         Eyebrow(text = "Pace", modifier = Modifier.padding(top = Spacing.xs))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             Pace.entries.forEachIndexed { index, pace ->

@@ -174,7 +174,7 @@ fun StatsScreen(
             title = "Moods",
             caption = "How your finished books felt, from the moods you tagged",
             emptyHint = "Tag moods on a book you've read, under How it felt on its page.",
-            rows = stats.moods.map { it.tag.label to it.count }
+            rows = stats.moods.map { it.tag to it.count }
         )
         TagSection(
             title = "Pace",

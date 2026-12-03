@@ -22,6 +22,8 @@ data class LibraryEntry(
     /** When the book joined Up next; null when it isn't queued. */
     val upNextSince: Instant? = null,
     val moods: Set<Mood> = emptySet(),
+    /** Moods the reader named themselves, beyond the [Mood] list, in the order they were added. */
+    val customMoods: List<String> = emptyList(),
     val pace: Pace? = null,
     /** The reader's own edition; [book] already shows its cover, ISBN and length. */
     val edition: Edition? = null,
@@ -32,6 +34,9 @@ data class LibraryEntry(
     val contentWarnings: List<String> = emptyList()
 ) {
     val isUpNext: Boolean get() = upNextSince != null
+
+    /** Every mood as the reader sees it: the listed ones, then their own. */
+    val moodLabels: List<String> get() = moods.map { it.label } + customMoods
 
     val workKey: String get() = book.workKey
 
@@ -116,6 +121,15 @@ data class LibraryEntry(
 
     fun withMoods(value: Set<Mood>, now: Instant): LibraryEntry = copy(moods = value, lastUpdated = now)
 
+    /**
+     * Trims each mood, drops blanks, repeats and anything that names a listed
+     * [Mood] (that one is toggled instead), and caps the length.
+     */
+    fun withCustomMoods(value: List<String>, now: Instant): LibraryEntry = copy(
+        customMoods = cleanCustomMoods(value),
+        lastUpdated = now
+    )
+
     fun withPace(value: Pace?, now: Instant): LibraryEntry = copy(pace = value, lastUpdated = now)
 
     /** Trims each tag, drops blanks and case-insensitive repeats, and caps the length. */
@@ -156,6 +170,12 @@ data class LibraryEntry(
         /** Up next is a short list on purpose: what to read next, not a second shelf. */
         const val UP_NEXT_LIMIT = 5
         const val MAX_TAG_LENGTH = 30
+        const val MAX_MOOD_LENGTH = 30
+
+        fun cleanCustomMoods(value: List<String>): List<String> =
+            value.map { it.replace('\n', ' ').trim().take(MAX_MOOD_LENGTH) }
+                .filter { it.isNotEmpty() && Mood.matching(it) == null }
+                .distinctBy { it.lowercase() }
 
         fun roundToQuarter(value: Double): Double = kotlin.math.round(value / RATING_STEP) * RATING_STEP
 

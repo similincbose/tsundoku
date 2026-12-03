@@ -52,7 +52,7 @@ object ExportWriter {
                     listOfNotNull(read.dateStarted?.let(::date), date(read.dateFinished)).joinToString("-")
                 },
                 finishes.size.toString(),
-                entry.moods.joinToString(", ") { it.name.lowercase() },
+                (entry.moods.map { it.name.lowercase() } + entry.customMoods).joinToString(", "),
                 entry.pace?.name?.lowercase().orEmpty(),
                 entry.rating?.toString().orEmpty(),
                 entry.notes.orEmpty(),

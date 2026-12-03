@@ -250,6 +250,23 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun custom_moods_are_saved_beside_listed_ones_and_cleaned() = runTest {
+        repository.add(testBook(), ReadingStatus.FINISHED)
+        repository.setMoods("OL893414W", setOf(Mood.DARK))
+        // A repeat in other case, a blank, and a listed mood's label are dropped
+        repository.setCustomMoods("OL893414W", listOf(" Cosy ", "cosy", "", "tense", "Whimsical"))
+
+        val entry = assertNotNull(repository.getEntry("OL893414W"))
+        assertEquals(setOf(Mood.DARK), entry.moods)
+        assertEquals(listOf("Cosy", "Whimsical"), entry.customMoods)
+        assertEquals(listOf("Dark", "Cosy", "Whimsical"), entry.moodLabels)
+
+        // Changing the listed moods keeps the reader's own
+        repository.setMoods("OL893414W", setOf(Mood.SAD))
+        assertEquals(listOf("Cosy", "Whimsical"), assertNotNull(repository.getEntry("OL893414W")).customMoods)
+    }
+
+    @Test
     fun up_next_holds_five_and_starting_a_book_takes_it_off() = runTest {
         (1..6).forEach { repository.add(testBook(key = "OL${it}W"), ReadingStatus.WANT_TO_READ) }
         (1..5).forEach { assertTrue(repository.setUpNext("OL${it}W", true)) }

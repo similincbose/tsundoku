@@ -21,6 +21,9 @@ private const val LIST_SEPARATOR = "\n"
 
 fun List<String>.joinForStorage(): String = joinToString(LIST_SEPARATOR)
 
+/** Listed moods by name, then the reader's own, in the one `moods` column. */
+fun LibraryEntry.moodsForStorage(): String = (moods.map { it.name } + customMoods).joinForStorage()
+
 fun String.splitFromStorage(): List<String> =
     split(LIST_SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -87,6 +90,8 @@ fun Library_entry.toDomain(): LibraryEntry {
     isFavorite = is_favorite != 0L,
     upNextSince = up_next_since?.let(Instant::fromEpochMilliseconds),
     moods = moods.splitFromStorage().mapNotNullTo(LinkedHashSet()) { Mood.fromName(it) },
+    // Anything that isn't a listed mood's name is one the reader typed
+    customMoods = moods.splitFromStorage().filter { Mood.fromName(it) == null },
     pace = Pace.fromName(pace),
     tags = tags.splitFromStorage(),
     format = BookFormat.fromName(format),

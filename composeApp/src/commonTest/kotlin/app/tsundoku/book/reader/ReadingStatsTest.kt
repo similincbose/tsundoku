@@ -170,7 +170,7 @@ class ReadingStatsTest {
             when (it.workKey) {
                 "a" -> it.copy(rating = 4.5, moods = setOf(Mood.DARK, Mood.TENSE), pace = Pace.FAST,
                     book = it.book.copy(subjects = listOf("Fantasy", "Accessible book", "Fiction, fantasy, epic", "New York Times bestseller", "Dragons")))
-                "b" -> it.copy(rating = 3.0, moods = setOf(Mood.DARK), pace = Pace.FAST, book = it.book.copy(subjects = listOf("fantasy")))
+                "b" -> it.copy(rating = 3.0, moods = setOf(Mood.DARK), customMoods = listOf("Cosy"), pace = Pace.FAST, book = it.book.copy(subjects = listOf("fantasy")))
                 // Tags on a book still being read don't count yet
                 "e" -> it.copy(rating = 1.0, moods = setOf(Mood.FUNNY))
                 else -> it
@@ -179,7 +179,8 @@ class ReadingStatsTest {
         val stats = ReadingStats.from(tagged, reads, now, utc)
 
         assertEquals(3.75, stats.averageRating)
-        assertEquals(listOf(Mood.DARK to 2, Mood.TENSE to 1), stats.moods.map { it.tag to it.count })
+        // The reader's own moods count beside the listed ones
+        assertEquals(listOf("Dark" to 2, "Tense" to 1, "Cosy" to 1), stats.moods.map { it.tag to it.count })
         assertEquals(listOf(Pace.FAST to 2), stats.paces.map { it.tag to it.count })
         assertEquals(listOf("Fantasy" to 2, "Dragons" to 1), stats.genres.map { it.tag to it.count })
         assertEquals(2, stats.genreCount)

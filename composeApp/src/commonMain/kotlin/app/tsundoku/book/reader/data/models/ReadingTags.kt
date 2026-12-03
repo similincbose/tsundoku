@@ -22,6 +22,11 @@ enum class Mood(val label: String) {
 
     companion object {
         fun fromName(name: String): Mood? = entries.firstOrNull { it.name == name }
+
+        /** The listed mood a reader's own words name, by label or name, ignoring case. */
+        fun matching(text: String): Mood? = text.trim().let { t ->
+            entries.firstOrNull { it.label.equals(t, ignoreCase = true) || it.name.equals(t, ignoreCase = true) }
+        }
     }
 }
 

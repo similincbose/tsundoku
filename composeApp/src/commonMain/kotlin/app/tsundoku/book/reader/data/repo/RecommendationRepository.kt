@@ -132,7 +132,7 @@ class RecommendationRepository(
                     authors = entry.book.authors.take(3),
                     status = entry.status.name,
                     rating = entry.rating,
-                    moods = entry.moods.map { it.name },
+                    moods = entry.moods.map { it.name } + entry.customMoods,
                     pace = entry.pace?.name,
                     tags = entry.tags
                 )

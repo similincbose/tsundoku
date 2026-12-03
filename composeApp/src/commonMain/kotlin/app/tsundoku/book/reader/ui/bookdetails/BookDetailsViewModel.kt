@@ -54,6 +54,8 @@ class BookDetailsViewModel(
         val allTags: List<String> = emptyList(),
         /** Warnings used on other books first, then the common list, for suggestions. */
         val allWarnings: List<String> = ContentWarnings.suggestions,
+        /** The reader's own moods from every book, for suggestions. */
+        val allCustomMoods: List<String> = emptyList(),
         /** Whether the AI mood suggestion is available at all (the proxy is configured). */
         val canSuggestMoods: Boolean = false,
         val isSuggestingMoods: Boolean = false,
@@ -87,7 +89,8 @@ class BookDetailsViewModel(
                 val tags = entries.flatMap { it.tags }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
                 val warnings = (entries.flatMap { it.contentWarnings } + ContentWarnings.suggestions)
                     .distinctBy { it.lowercase() }
-                uiState.value = uiState.value.copy(allTags = tags, allWarnings = warnings)
+                val customMoods = entries.flatMap { it.customMoods }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+                uiState.value = uiState.value.copy(allTags = tags, allWarnings = warnings, allCustomMoods = customMoods)
             }
         }
     }
@@ -287,6 +290,24 @@ class BookDetailsViewModel(
         val entry = uiState.value.entry ?: return
         val moods = if (mood in entry.moods) entry.moods - mood else entry.moods + mood
         viewModelScope.launch { libraryRepository.setMoods(workKey, moods) }
+    }
+
+    /** A mood the reader names; one that matches a listed mood switches that on instead. */
+    fun addCustomMood(text: String) {
+        val entry = uiState.value.entry ?: return
+        val listed = Mood.matching(text)
+        if (listed != null) {
+            if (listed !in entry.moods) viewModelScope.launch { libraryRepository.setMoods(workKey, entry.moods + listed) }
+            return
+        }
+        // Reuse the spelling from another book, so "Cosy" and "cosy" stay one mood in Stats
+        val spelling = uiState.value.allCustomMoods.firstOrNull { it.equals(text.trim(), ignoreCase = true) } ?: text
+        viewModelScope.launch { libraryRepository.setCustomMoods(workKey, entry.customMoods + spelling) }
+    }
+
+    fun removeCustomMood(mood: String) {
+        val entry = uiState.value.entry ?: return
+        viewModelScope.launch { libraryRepository.setCustomMoods(workKey, entry.customMoods - mood) }
     }
 
     fun suggestMoods() {

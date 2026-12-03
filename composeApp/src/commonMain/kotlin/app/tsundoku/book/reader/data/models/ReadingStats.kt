@@ -46,7 +46,8 @@ data class ReadingStats(
     /** Books finished in the period by whole stars: index 0 is 1 star (and below), 4 is 5 stars. */
     val ratingDistribution: List<Int> = List(5) { 0 },
     /** How many books finished in the period the reader tagged with each mood, most common first. */
-    val moods: List<TagCount<Mood>> = emptyList(),
+    /** Mood labels, listed and the reader's own, most used first. */
+    val moods: List<TagCount<String>> = emptyList(),
     val paces: List<TagCount<Pace>> = emptyList(),
     /** Most common Open Library subjects among books finished in the period, at most five. */
     val genres: List<TagCount<String>> = emptyList(),
@@ -130,7 +131,7 @@ data class ReadingStats(
                 ratingDistribution = (1..5).map { stars ->
                     ratings.count { rating -> rating.toInt().coerceIn(1, 5) == stars }
                 },
-                moods = countTags(periodBooks.flatMap { it.moods }),
+                moods = countTags(periodBooks.flatMap { it.moodLabels }),
                 paces = countTags(periodBooks.mapNotNull { it.pace }),
                 genres = countTags(periodBooks.flatMap { Genres.of(it.book) }).take(TOP_GENRES),
                 genreCount = periodBooks.flatMap { Genres.of(it.book) }.distinct().size,

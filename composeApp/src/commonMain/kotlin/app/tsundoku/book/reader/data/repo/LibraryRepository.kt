@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.tsundoku.book.reader.data.local.database.joinForStorage
+import app.tsundoku.book.reader.data.local.database.moodsForStorage
 import app.tsundoku.book.reader.data.local.database.toDomain
 import app.tsundoku.book.reader.data.importer.ImportedBook
 import app.tsundoku.book.reader.data.local.cover.CoverStorage
@@ -139,6 +140,7 @@ class LibraryRepository(
                 lastUpdated = now,
                 isOwned = imported.isOwned,
                 moods = imported.moods,
+                customMoods = LibraryEntry.cleanCustomMoods(imported.customMoods),
                 pace = imported.pace,
                 format = imported.format,
                 contentWarnings = imported.contentWarnings
@@ -222,6 +224,9 @@ class LibraryRepository(
 
     suspend fun setMoods(workKey: String, moods: Set<Mood>) =
         updateEntry(workKey) { entry, now -> entry.withMoods(moods, now) }
+
+    suspend fun setCustomMoods(workKey: String, moods: List<String>) =
+        updateEntry(workKey) { entry, now -> entry.withCustomMoods(moods, now) }
 
     suspend fun setTags(workKey: String, tags: List<String>) =
         updateEntry(workKey) { entry, now -> entry.withTags(tags, now) }
@@ -342,7 +347,7 @@ class LibraryRepository(
             is_owned = if (updated.isOwned) 1L else 0L,
             is_favorite = if (updated.isFavorite) 1L else 0L,
             up_next_since = updated.upNextSince?.toEpochMilliseconds(),
-            moods = updated.moods.map { it.name }.joinForStorage(),
+            moods = updated.moodsForStorage(),
             pace = updated.pace?.name,
             tags = updated.tags.joinForStorage(),
             format = updated.format.takeIf { it != BookFormat.PRINT }?.name,

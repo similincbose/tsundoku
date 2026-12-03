@@ -28,6 +28,8 @@ data class ImportedBook(
     val isOwned: Boolean,
     val pageCount: Int?,
     val moods: Set<Mood> = emptySet(),
+    /** Moods outside the [Mood] list, as written (Tsundoku's own export carries the reader's). */
+    val customMoods: List<String> = emptyList(),
     val pace: Pace? = null,
     val format: BookFormat = BookFormat.PRINT,
     val contentWarnings: List<String> = emptyList(),
@@ -128,6 +130,9 @@ object ExportReader {
             moods = row["moods"]?.split(",").orEmpty()
                 .mapNotNull { mood -> Mood.entries.firstOrNull { it.name.equals(mood.trim(), ignoreCase = true) } }
                 .toSet(),
+            customMoods = row["moods"]?.split(",").orEmpty()
+                .map { it.trim() }
+                .filter { mood -> mood.isNotEmpty() && Mood.entries.none { it.name.equals(mood, ignoreCase = true) } },
             pace = Pace.entries.firstOrNull { it.name.equals(row["pace"], ignoreCase = true) },
             format = BookFormat.fromExport(row["format"]),
             contentWarnings = ContentWarnings.fromExport(row["content warnings"]),
