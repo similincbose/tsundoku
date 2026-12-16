@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.library
 
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.Dialogs
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -60,6 +65,11 @@ fun LibraryScreen(
     val state by viewModel.uiState
     var sheetEntry by remember { mutableStateOf<LibraryEntry?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
+    val analytics = LocalAnalytics.current
+    val openShelfSheet: (LibraryEntry) -> Unit = {
+        analytics.log(Events.DIALOG_SHOWN, Params.DIALOG to Dialogs.SHELF)
+        sheetEntry = it
+    }
     val entries = state.entries
 
     LazyVerticalGrid(
@@ -83,10 +93,16 @@ fun LibraryScreen(
                     Icon(Icons.Outlined.History, contentDescription = "Reading history")
                 }
                 Box {
-                    IconButton(onClick = { showSortMenu = true }) {
+                    IconButton(onClick = {
+                        analytics.log(Events.DIALOG_SHOWN, Params.DIALOG to Dialogs.SORT)
+                        showSortMenu = true
+                    }) {
                         Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "Sort")
                     }
-                    DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                    DropdownMenu(expanded = showSortMenu, onDismissRequest = {
+                        analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.SORT)
+                        showSortMenu = false
+                    }) {
                         LibraryViewModel.SortOrder.entries.forEach { order ->
                             DropdownMenuItem(
                                 text = {
@@ -184,7 +200,7 @@ fun LibraryScreen(
                     },
                     trailing = {
                         // Lifted so the icon sits on the title's first line; the 48dp target stays whole
-                        IconButton(onClick = { sheetEntry = entry }, modifier = Modifier.offset(y = (-13).dp)) {
+                        IconButton(onClick = { openShelfSheet(entry) }, modifier = Modifier.offset(y = (-13).dp)) {
                             Icon(Icons.Outlined.MoreVert, contentDescription = "Change shelf")
                         }
                     }
@@ -200,7 +216,10 @@ fun LibraryScreen(
                 viewModel.setStatus(entry.workKey, it)
                 sheetEntry = null
             },
-            onDismiss = { sheetEntry = null }
+            onDismiss = {
+                analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.SHELF)
+                sheetEntry = null
+            }
         )
     }
 }

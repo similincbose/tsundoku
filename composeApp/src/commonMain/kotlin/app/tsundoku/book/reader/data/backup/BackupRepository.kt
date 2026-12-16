@@ -1,5 +1,11 @@
 package app.tsundoku.book.reader.data.backup
 
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Analytics
 import app.tsundoku.book.reader.data.local.cover.CoverStorage
 import app.tsundoku.book.reader.data.local.cover.DeviceCoverStorage
 import app.tsundoku.book.reader.data.local.cover.isLocalCover
@@ -24,7 +30,8 @@ class BackupRepository(
     private val json: Json,
     private val clock: Clock = Clock.System,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val coverStorage: CoverStorage = DeviceCoverStorage
+    private val coverStorage: CoverStorage = DeviceCoverStorage,
+    private val analytics: Analytics = NoAnalytics
 ) {
 
     companion object {
@@ -33,15 +40,18 @@ class BackupRepository(
         const val APP_ID = "app.tsundoku.book.reader"
     }
 
-    class UnreadableBackupException(message: String) : IllegalArgumentException(message)
+    class UnreadableBackupException(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
 
     suspend fun export(): String = withContext(dispatcher) {
         val q = database.backupQueries
         val books = q.libraryBooks().executeAsList()
         // A photo whose file has gone (an earlier reinstall) is left out; the book falls back to its binding
-        val covers = books.mapNotNull { it.cover_url?.takeIf(String::isLocalCover) }
+        val photos = books.mapNotNull { it.cover_url?.takeIf(String::isLocalCover) }
+        val covers = photos
             .mapNotNull { url -> coverStorage.read(url)?.let { url to Base64.encode(it) } }
             .toMap()
+        val missing = photos.toSet().size - covers.size
+        if (missing > 0) analytics.log(Events.SAVED_DATA_UNREADABLE, Params.SOURCE to Sources.COVER_PHOTO, Params.COUNT to missing)
         val file = BackupFile(
             app = APP_ID,
             formatVersion = FORMAT_VERSION,
@@ -86,7 +96,7 @@ class BackupRepository(
         val file = parse(text)
         // Decoded up front, so a damaged photo stops the restore before anything changes
         val covers = runCatching { file.covers.mapValues { Base64.decode(it.value) } }
-            .getOrElse { throw UnreadableBackupException("This backup's cover photos are damaged.") }
+            .getOrElse { throw UnreadableBackupException("This backup's cover photos are damaged.", it) }
         val oldCovers = database.backupQueries.libraryBooks().executeAsList()
             .mapNotNull { it.cover_url?.takeIf(String::isLocalCover) }
         val q = database.backupQueries
@@ -120,7 +130,9 @@ class BackupRepository(
             file.progress.forEach { q.insertProgress(it.id, it.workKey, it.page, it.recordedAt, it.note) }
             file.reads.forEach { q.insertRead(it.id, it.workKey, it.dateStarted, it.dateFinished) }
         }
-        covers.forEach { (url, jpeg) -> runCatching { coverStorage.restore(url, jpeg) } }
+        covers.forEach { (url, jpeg) ->
+            runCatching { coverStorage.restore(url, jpeg) }.onFailure { analytics.recordError(Sources.COVER_PHOTO, it) }
+        }
         // This phone's own photos went with its library, unless the backup has the same one
         (oldCovers - covers.keys).forEach { coverStorage.delete(it) }
         // Goals live in preferences, outside the transaction; the backup's replace this phone's
@@ -133,8 +145,8 @@ class BackupRepository(
     }
 
     private fun parse(text: String): BackupFile {
-        val file = runCatching { json.decodeFromString<BackupFile>(text) }.getOrNull()
-            ?: throw UnreadableBackupException("This isn't a Tsundoku backup.")
+        val file = runCatching { json.decodeFromString<BackupFile>(text) }
+            .getOrElse { throw UnreadableBackupException("This isn't a Tsundoku backup.", it) }
         if (file.app != APP_ID) throw UnreadableBackupException("This isn't a Tsundoku backup.")
         if (file.formatVersion > FORMAT_VERSION) {
             throw UnreadableBackupException("This backup is from a newer version of Tsundoku. Update the app first.")

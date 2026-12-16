@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader
 
+import app.tsundoku.book.reader.analytics.Sources
 import app.tsundoku.book.reader.analytics.Analytics
 import android.app.Application
 import android.os.Process
@@ -38,7 +39,7 @@ class BaseApp : Application() {
     private fun warmUp(koin: Koin) {
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
-            traced("Tsundoku:warmUp dependencies") {
+            traced(koin, "Tsundoku:warmUp dependencies") {
                 koin.get<Analytics>()
                 koin.get<LibraryRepository>()
                 koin.get<RecommendationRepository>()
@@ -47,10 +48,13 @@ class BaseApp : Application() {
         }, "tsundoku-warmup").start()
     }
 
-    private inline fun traced(name: String, block: () -> Unit) {
+    private inline fun traced(koin: Koin, name: String, block: () -> Unit) {
         Trace.beginSection(name)
         try {
-            runCatching(block)
+            runCatching(block).onFailure { error ->
+                // The first screen will ask for the same things and fail in plain sight; this says it began here
+                runCatching { koin.get<Analytics>().recordError(Sources.START_UP, error) }
+            }
         } finally {
             Trace.endSection()
         }

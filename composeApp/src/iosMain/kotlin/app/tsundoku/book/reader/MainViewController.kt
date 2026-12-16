@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader
 
+import app.tsundoku.book.reader.analytics.Sources
 import kotlin.experimental.ExperimentalNativeApi
 import org.koin.dsl.module
 import platform.UIKit.UIViewController
@@ -24,7 +25,7 @@ fun MainViewController(analytics: Analytics): UIViewController {
 @OptIn(ExperimentalNativeApi::class)
 private fun reportKotlinCrashes(analytics: Analytics) {
     setUnhandledExceptionHook { error ->
-        analytics.recordError(error)
+        analytics.recordError(Sources.CRASH, error)
         terminateWithUnhandledException(error)
     }
 }

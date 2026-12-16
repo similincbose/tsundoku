@@ -1,9 +1,7 @@
 package app.tsundoku.book.reader.ui.main
 
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.LocalAnalytics
-import app.tsundoku.book.reader.analytics.log
-import app.tsundoku.book.reader.analytics.trackedBookClick
+import app.tsundoku.book.reader.analytics.bookParams
+import app.tsundoku.book.reader.analytics.CrashKeys
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -39,6 +37,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.savedstate.read
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import app.tsundoku.book.reader.data.models.ReadingStatus
 import app.tsundoku.book.reader.ui.addbook.AddBookScreen
 import app.tsundoku.book.reader.ui.addbook.AddBookViewModel
@@ -93,10 +97,15 @@ fun MainScreen(
     val shownEntry = backStackEntry
     LaunchedEffect(shownEntry?.id) {
         val screen = BookTrackerRoutes.screenName(shownEntry?.destination?.route ?: return@LaunchedEffect)
-        analytics.log(Events.SCREEN_VIEW, "screen_name" to screen, "screen_class" to screen)
+        analytics.setCrashKey(CrashKeys.SCREEN, screen)
+        analytics.log(Events.SCREEN_VIEW, Params.SCREEN_NAME to screen, Params.SCREEN_CLASS to screen)
     }
 
     val openBook: (String) -> Unit = { navController.navigate(BookTrackerRoutes.bookDetails(it)) }
+    val openTracker: (String, String) -> Unit = { workKey, source ->
+        analytics.log(Events.TRACKER_OPENED, Params.SOURCE to source, *bookParams(workKey))
+        navController.navigate(BookTrackerRoutes.readingTracker(workKey))
+    }
     val openTab: (String) -> Unit = { route -> navController.switchTab(route) }
 
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -112,11 +121,11 @@ fun MainScreen(
                     HomeScreen(
                         viewModel = koinViewModel<HomeViewModel>(),
                         onBookClick = openBook,
-                        onContinueReading = { navController.navigate(BookTrackerRoutes.readingTracker(it)) },
+                        onContinueReading = { openTracker(it, Sources.HOME) },
                         onAddBookClick = { openTab(BookTrackerRoutes.SEARCH) },
                         onDiscoverClick = { openTab(BookTrackerRoutes.DISCOVER) },
                         onSeeShelf = { filter ->
-                            analytics.log(Events.SHELF_LINK_OPENED, "filter" to filter.eventName)
+                            analytics.log(Events.SHELF_LINK_OPENED, Params.FILTER to filter.eventName)
                             navController.switchTab(BookTrackerRoutes.library(filter), restore = false)
                         },
                         onHistoryClick = { navController.navigate(BookTrackerRoutes.HISTORY) },
@@ -134,7 +143,7 @@ fun MainScreen(
                         viewModel = koinViewModel<SearchViewModel>(),
                         onBookClick = openBook,
                         onAddManually = { title, isbn ->
-                            analytics.log(Events.MANUAL_BOOK_STARTED, "has_title" to title.isNotBlank(), "has_isbn" to isbn.isNotBlank())
+                            analytics.log(Events.MANUAL_BOOK_STARTED, Params.HAS_TITLE to title.isNotBlank(), Params.HAS_ISBN to isbn.isNotBlank())
                             navController.navigate(BookTrackerRoutes.addBook(title, isbn))
                         }
                     )
@@ -154,7 +163,7 @@ fun MainScreen(
                     LaunchedEffect(filter) { if (filter != LibraryFilter.All) viewModel.onFilterSelected(filter) }
                     LibraryScreen(
                         viewModel = viewModel,
-                        onBookClick = trackedBookClick("library", openBook),
+                        onBookClick = trackedBookClick(Sources.LIBRARY, openBook),
                         onHistoryClick = { navController.navigate(BookTrackerRoutes.HISTORY) },
                         onFindBooksClick = { openTab(BookTrackerRoutes.SEARCH) }
                     )
@@ -177,7 +186,7 @@ fun MainScreen(
                     BookDetailsScreen(
                         viewModel = koinViewModel<BookDetailsViewModel>(key = "details-$workKey") { parametersOf(workKey) },
                         onBackClick = { navController.popBackStack() },
-                        onOpenTracker = { navController.navigate(BookTrackerRoutes.readingTracker(it)) },
+                        onOpenTracker = { openTracker(it, Sources.BOOK_PAGE) },
                         onBookClick = openBook,
                         onChooseEdition = { navController.navigate(BookTrackerRoutes.editions(it)) },
                         onEditBook = { navController.navigate(BookTrackerRoutes.editBook(it)) }
@@ -209,7 +218,7 @@ fun MainScreen(
                 composable(BookTrackerRoutes.HISTORY) {
                     HistoryScreen(
                         viewModel = koinViewModel<HistoryViewModel>(),
-                        onBookClick = trackedBookClick("history", openBook),
+                        onBookClick = trackedBookClick(Sources.HISTORY, openBook),
                         onBackClick = { navController.popBackStack() }
                     )
                 }
@@ -225,7 +234,7 @@ fun MainScreen(
                 composable(BookTrackerRoutes.JOURNAL) {
                     JournalScreen(
                         viewModel = koinViewModel<JournalViewModel>(),
-                        onBookClick = trackedBookClick("journal", openBook),
+                        onBookClick = trackedBookClick(Sources.JOURNAL, openBook),
                         onBackClick = { navController.popBackStack() }
                     )
                 }
@@ -287,7 +296,7 @@ fun MainScreen(
 
         if (currentTab != null) {
             BottomBar(currentTab = currentTab, onTabSelected = {
-                analytics.log(Events.TAB_SELECTED, "tab" to it)
+                analytics.log(Events.TAB_SELECTED, Params.TAB to it)
                 openTab(it.route.substringBefore('?'))
             })
         }

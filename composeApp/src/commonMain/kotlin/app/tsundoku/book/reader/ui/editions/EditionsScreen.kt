@@ -97,7 +97,7 @@ fun EditionsScreen(
                     )
                 }
 
-                error != null -> ErrorState(error = error, onRetry = viewModel::load, modifier = Modifier.align(Alignment.Center))
+                error != null -> ErrorState(error = error, onRetry = viewModel::retry, modifier = Modifier.align(Alignment.Center))
 
                 state.editions.isEmpty() -> EmptyState(
                     title = "No editions listed",

@@ -1,12 +1,14 @@
 package app.tsundoku.book.reader.ui.discover
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.log
 import com.skydoves.sandwich.ApiResponse
 import app.tsundoku.book.reader.data.models.BookError
 import app.tsundoku.book.reader.data.models.BookSummary
@@ -59,21 +61,32 @@ class DiscoverViewModel(
 
     fun onTrendingPeriodSelected(period: TrendingPeriod) {
         if (period == uiState.value.trendingPeriod) return
-        analytics.log(Events.TRENDING_PERIOD_SELECTED, "period" to period)
+        analytics.log(Events.TRENDING_PERIOD_SELECTED, Params.PERIOD to period)
         uiState.value = uiState.value.copy(trendingPeriod = period)
         loadTrending()
     }
 
     fun onSubjectSelected(subject: Subject) {
         if (subject == uiState.value.selectedSubject) return
-        analytics.log(Events.SUBJECT_SELECTED, "subject" to subject.slug)
+        analytics.log(Events.SUBJECT_SELECTED, Params.SUBJECT to subject.slug)
         uiState.value = uiState.value.copy(selectedSubject = subject)
         loadSubject(reset = true)
     }
 
-    fun retryTrending() = loadTrending()
+    fun retryTrending() {
+        analytics.log(Events.RETRY_TAPPED, Params.SOURCE to Sources.DISCOVER_TRENDING)
+        loadTrending()
+    }
 
-    fun retrySubject() = loadSubject(reset = true)
+    fun retrySubject() {
+        analytics.log(Events.RETRY_TAPPED, Params.SOURCE to Sources.DISCOVER_SUBJECT)
+        loadSubject(reset = true)
+    }
+
+    /** Open Library couldn't be reached, so a list kept from an earlier visit is showing instead. */
+    private fun trackSavedList(source: String, savedAtMillis: Long?) {
+        if (savedAtMillis != null) analytics.log(Events.SAVED_LIST_SHOWN, Params.SOURCE to source)
+    }
 
     fun loadMoreSubject() {
         val state = uiState.value
@@ -90,10 +103,10 @@ class DiscoverViewModel(
                     books = response.data.books,
                     isLoading = false,
                     savedAtMillis = response.data.savedAtMillis
-                )
+                ).also { trackSavedList(Sources.DISCOVER_TRENDING, it.savedAtMillis) }
                 is ApiResponse.Failure -> {
                     val error = ApiErrorMapper.map(response)
-                    analytics.log(Events.LOAD_FAILED, "source" to "discover_trending", "error" to error)
+                    analytics.log(Events.LOAD_FAILED, Params.SOURCE to Sources.DISCOVER_TRENDING, Params.ERROR to error)
                     SectionState(isLoading = false, error = error)
                 }
             }
@@ -120,7 +133,8 @@ class DiscoverViewModel(
 
             when (val response = bookRepository.getSubject(state.selectedSubject.slug, offset)) {
                 is ApiResponse.Success -> {
-                    if (!reset) analytics.log(Events.SUBJECT_MORE_LOADED, "subject" to state.selectedSubject.slug, "offset" to offset)
+                    if (!reset) analytics.log(Events.SUBJECT_MORE_LOADED, Params.SUBJECT to state.selectedSubject.slug, Params.OFFSET to offset)
+                    trackSavedList(Sources.DISCOVER_SUBJECT, response.data.savedAtMillis)
                     val existing = if (reset) emptyList() else uiState.value.subjectBooks.books
                     val known = existing.mapTo(HashSet()) { it.workKey }
                     uiState.value = uiState.value.copy(
@@ -137,7 +151,7 @@ class DiscoverViewModel(
 
                 is ApiResponse.Failure -> {
                     val error = ApiErrorMapper.map(response)
-                    analytics.log(Events.LOAD_FAILED, "source" to "discover_subject", "error" to error)
+                    analytics.log(Events.LOAD_FAILED, Params.SOURCE to Sources.DISCOVER_SUBJECT, Params.ERROR to error)
                     uiState.value = if (reset) {
                         uiState.value.copy(subjectBooks = SectionState(isLoading = false, error = error))
                     } else {

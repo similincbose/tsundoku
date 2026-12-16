@@ -1,6 +1,5 @@
 package app.tsundoku.book.reader.ui.search
 
-import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -39,6 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import app.tsundoku.book.reader.ui.scanner.BarcodeScannerHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarHost
@@ -112,7 +113,7 @@ fun SearchScreen(
             viewModel.consumeScanMessage()
         }
     }
-    val openScanned = trackedBookClick("scan", onBookClick)
+    val openScanned = trackedBookClick(Sources.SCAN, onBookClick)
     LaunchedEffect(state.openWorkKey) {
         state.openWorkKey?.let {
             viewModel.consumeOpenWorkKey()
@@ -258,7 +259,7 @@ fun SearchScreen(
                     if (state.loadMoreFailed) {
                         item {
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                TextButton(onClick = viewModel::loadMore) { Text("Couldn't load more. Try again") }
+                                TextButton(onClick = viewModel::retryLoadMore) { Text("Couldn't load more. Try again") }
                             }
                         }
                     }

@@ -31,8 +31,9 @@ actual fun rememberCoverPhotoPicker(onResult: (CoverPhotoResult) -> Unit): () ->
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            val jpeg = withContext(Dispatchers.IO) { runCatching { coverJpeg(context, uri) }.getOrNull() }
-            report(if (jpeg == null) CoverPhotoResult.Failed("That photo couldn't be opened.") else CoverPhotoResult.Picked(jpeg))
+            val read = withContext(Dispatchers.IO) { runCatching { coverJpeg(context, uri) } }
+            val jpeg = read.getOrNull()
+            report(if (jpeg == null) CoverPhotoResult.Failed("That photo couldn't be opened.", read.exceptionOrNull()) else CoverPhotoResult.Picked(jpeg))
         }
     }
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }

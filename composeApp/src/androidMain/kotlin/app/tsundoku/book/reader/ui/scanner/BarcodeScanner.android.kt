@@ -25,9 +25,9 @@ actual fun BarcodeScannerHost(active: Boolean, onResult: (ScanResult) -> Unit) {
             .startScan()
             .addOnSuccessListener { barcode -> reportResult(ScanResult.Scanned(barcode.rawValue.orEmpty())) }
             .addOnCanceledListener { reportResult(ScanResult.Cancelled) }
-            .addOnFailureListener {
+            .addOnFailureListener { error ->
                 // Most often the scanner module is still downloading through Play services
-                reportResult(ScanResult.Unavailable("The scanner isn't ready yet. Try again in a moment."))
+                reportResult(ScanResult.Unavailable("The scanner isn't ready yet. Try again in a moment.", error))
             }
     }
 }

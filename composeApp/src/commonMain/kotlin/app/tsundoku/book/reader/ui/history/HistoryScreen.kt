@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.history
 
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.Dialogs
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,6 +54,7 @@ fun HistoryScreen(
     onBackClick: () -> Unit
 ) {
     val state by viewModel.uiState
+    val analytics = LocalAnalytics.current
     var notesEntry by remember { mutableStateOf<LibraryEntry?>(null) }
 
     Scaffold(
@@ -109,7 +115,10 @@ fun HistoryScreen(
                         read = item.read,
                         onClick = { onBookClick(entry.workKey) },
                         onRatingChange = { viewModel.setRating(entry.workKey, it) },
-                        onEditNotes = { notesEntry = entry }
+                        onEditNotes = {
+                            analytics.log(Events.DIALOG_SHOWN, Params.DIALOG to Dialogs.NOTES)
+                            notesEntry = entry
+                        }
                     )
                 }
             }
@@ -124,7 +133,10 @@ fun HistoryScreen(
                 viewModel.saveNotes(entry.workKey, it)
                 notesEntry = null
             },
-            onDismiss = { notesEntry = null }
+            onDismiss = {
+                analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.NOTES)
+                notesEntry = null
+            }
         )
     }
 }

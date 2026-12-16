@@ -23,12 +23,13 @@ actual fun rememberTextFilePicker(onResult: (TextFileResult) -> Unit): () -> Uni
             return@rememberLauncherForActivityResult
         }
         scope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            val read = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
             }
+            val bytes = read.getOrNull()
             report(
                 when {
-                    bytes == null -> TextFileResult.Failed("That file couldn't be opened.")
+                    bytes == null -> TextFileResult.Failed("That file couldn't be opened.", read.exceptionOrNull())
                     bytes.size > MAX_TEXT_FILE_BYTES -> TextFileResult.Failed("That file is too large to be an export.")
                     else -> TextFileResult.Picked(bytes.decodeToString())
                 }

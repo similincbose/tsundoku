@@ -1,12 +1,15 @@
 package app.tsundoku.book.reader.ui.home
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Dialogs
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Results
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.local.preference.AppPreference
 import app.tsundoku.book.reader.data.models.FinishedRead
 import app.tsundoku.book.reader.data.models.LibraryEntry
@@ -99,7 +102,7 @@ class HomeViewModel(
     fun pickRandom() {
         val choices = entries.filter { it.status == ReadingStatus.WANT_TO_READ }
         val fresh = choices.filter { it.workKey != uiState.value.pick?.workKey }.ifEmpty { choices }
-        analytics.log(Events.PICK_RANDOM_USED, "again" to (uiState.value.pick != null), "choices" to choices.size)
+        analytics.log(Events.PICK_RANDOM_USED, Params.AGAIN to (uiState.value.pick != null), Params.CHOICES to choices.size)
         uiState.value = uiState.value.copy(pick = fresh.randomOrNull())
     }
 
@@ -126,9 +129,9 @@ class HomeViewModel(
             }
             // The library changes often; only a changed row is news
             if (forYou != uiState.value.forYou) when (forYou) {
-                is ForYou.Ready -> analytics.log(Events.FOR_YOU_LOADED, "result" to "ready", "count" to forYou.items.size)
+                is ForYou.Ready -> analytics.log(Events.FOR_YOU_LOADED, Params.RESULT to Results.READY, Params.COUNT to forYou.items.size)
                 is ForYou.Failed -> analytics.log(
-                    Events.FOR_YOU_LOADED, "result" to if (forYou.offline) "offline" else "failed", "count" to forYou.fallback.size
+                    Events.FOR_YOU_LOADED, Params.RESULT to if (forYou.offline) Results.OFFLINE else Results.FAILED, Params.COUNT to forYou.fallback.size
                 )
                 else -> Unit
             }
@@ -136,7 +139,9 @@ class HomeViewModel(
         }
     }
 
-    fun dismissPick() {
+    /** [opened]: the reader took the suggestion, rather than closing it. */
+    fun dismissPick(opened: Boolean = false) {
+        if (!opened) analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.PICK)
         uiState.value = uiState.value.copy(pick = null)
     }
 

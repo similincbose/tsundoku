@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader.di
 
+import app.tsundoku.book.reader.analytics.networkReports
 import app.tsundoku.book.reader.config.ApiKeys
 import app.tsundoku.book.reader.data.remote.apis.GoogleBooksApis
 import app.tsundoku.book.reader.data.remote.apis.OpenLibraryApis
@@ -35,6 +36,7 @@ val networkModule = module {
             }
 
             retryingReads()
+            networkReports(get())
 
             // Open Library asks API clients to identify themselves
             install(UserAgent) {

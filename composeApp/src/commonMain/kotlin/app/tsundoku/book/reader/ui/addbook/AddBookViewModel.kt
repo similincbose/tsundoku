@@ -1,12 +1,16 @@
 package app.tsundoku.book.reader.ui.addbook
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Dialogs
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Results
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.local.cover.CoverStorage
 import app.tsundoku.book.reader.data.local.cover.DeviceCoverStorage
 import app.tsundoku.book.reader.data.models.Book
@@ -118,11 +122,12 @@ class AddBookViewModel(
 
     fun onCoverPicked(result: CoverPhotoResult) {
         val outcome = when (result) {
-            is CoverPhotoResult.Picked -> "picked"
-            is CoverPhotoResult.Failed -> "failed"
-            CoverPhotoResult.Cancelled -> "cancelled"
+            is CoverPhotoResult.Picked -> Results.PICKED
+            is CoverPhotoResult.Failed -> Results.FAILED
+            CoverPhotoResult.Cancelled -> Results.CANCELLED
         }
-        analytics.log(Events.COVER_PHOTO_PICKED, "result" to outcome)
+        analytics.log(Events.COVER_PHOTO_PICKED, Params.RESULT to outcome)
+        (result as? CoverPhotoResult.Failed)?.cause?.let { analytics.recordError(Sources.COVER_PHOTO, it) }
         uiState.value = when (result) {
             is CoverPhotoResult.Picked -> uiState.value.copy(newCover = result.jpeg, coverError = null)
             is CoverPhotoResult.Failed -> uiState.value.copy(coverError = result.message)
@@ -144,7 +149,7 @@ class AddBookViewModel(
             val fields = listOfNotNull(
                 state.titleError?.let { "title" }, state.pageError?.let { "pages" }, state.yearError?.let { "year" }, state.isbnError?.let { "isbn" }
             )
-            analytics.log(Events.MANUAL_BOOK_REJECTED, "fields" to fields.joinToString(","))
+            analytics.log(Events.MANUAL_BOOK_REJECTED, Params.FIELDS to fields.joinToString(","))
             uiState.value = state.copy(triedToSave = true)
             return
         }
@@ -159,21 +164,27 @@ class AddBookViewModel(
             val previous = state.editKey?.let { libraryRepository.getCachedBook(it)?.coverUrl }
             if (state.editKey != null) libraryRepository.updateDetails(book) else libraryRepository.add(book, state.status)
             val isNew = state.editKey == null
-            if (isNew) analytics.log(Events.BOOK_ADDED, "shelf" to state.status, "source" to "typed_in", "book_source" to "manual")
+            if (isNew) analytics.log(Events.BOOK_ADDED, Params.SHELF to state.status, Params.SOURCE to Sources.TYPED_IN, Params.BOOK_SOURCE to Sources.MANUAL)
             analytics.log(
                 Events.MANUAL_BOOK_SAVED,
-                "is_new" to isNew,
-                "has_cover" to (book.coverUrl != null),
-                "has_author" to book.authors.isNotEmpty(),
-                "has_pages" to (book.pageCount != null),
-                "has_isbn" to (book.isbn != null),
-                "has_description" to (book.description != null)
+                Params.IS_NEW to isNew,
+                Params.HAS_COVER to (book.coverUrl != null),
+                Params.HAS_AUTHOR to book.authors.isNotEmpty(),
+                Params.HAS_PAGES to (book.pageCount != null),
+                Params.HAS_ISBN to (book.isbn != null),
+                Params.HAS_DESCRIPTION to (book.description != null)
             )
             // A replaced or removed photo is no longer anyone's cover
             if (previous != null && previous != book.coverUrl) withContext(ioDispatcher) { coverStorage.delete(previous) }
             uiState.value = uiState.value.copy(isSaving = false, savedKey = book.workKey)
         }
     }
+
+    fun onDiscardAsked() = analytics.log(Events.DIALOG_SHOWN, Params.DIALOG to Dialogs.DISCARD_BOOK)
+
+    fun onDiscardDismissed() = analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.DISCARD_BOOK)
+
+    fun onDiscarded() = analytics.log(Events.MANUAL_BOOK_DISCARDED, Params.IS_NEW to (uiState.value.editKey == null))
 
     fun consumeSaved() {
         uiState.value = uiState.value.copy(savedKey = null)

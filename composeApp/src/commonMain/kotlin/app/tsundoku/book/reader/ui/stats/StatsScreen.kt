@@ -1,8 +1,6 @@
 package app.tsundoku.book.reader.ui.stats
 
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.LocalAnalytics
-import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Dialogs
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -59,6 +57,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.local.preference.AppPreference
 import app.tsundoku.book.reader.data.models.GoalProgress
 import app.tsundoku.book.reader.data.models.LibraryEntry.Companion.roundToQuarter
@@ -83,6 +85,7 @@ fun StatsScreen(
 ) {
     val state by viewModel.uiState
     val stats = state.stats
+    val analytics = LocalAnalytics.current
     var showGoalDialog by remember { mutableStateOf(false) }
     val period = stats.selectedYear?.let { "in $it" } ?: "all time"
 
@@ -112,7 +115,10 @@ fun StatsScreen(
             isCurrentYear = state.goalYear == stats.currentYear,
             goal = state.goal,
             pageGoal = state.pageGoal,
-            onEdit = { showGoalDialog = true },
+            onEdit = {
+                analytics.log(Events.DIALOG_SHOWN, Params.DIALOG to Dialogs.GOALS)
+                showGoalDialog = true
+            },
             modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs)
         )
 
@@ -214,7 +220,10 @@ fun StatsScreen(
                 viewModel.setGoals(books, pages)
                 showGoalDialog = false
             },
-            onDismiss = { showGoalDialog = false }
+            onDismiss = {
+                analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.GOALS)
+                showGoalDialog = false
+            }
         )
     }
 }
@@ -413,7 +422,7 @@ private fun MonthlySection(months: List<MonthlyCount>, title: String, hasActivit
                     SegmentedButton(
                         selected = showPages == pages,
                         onClick = {
-                            if (showPages != pages) analytics.log(Events.STATS_CHART_CHANGED, "unit" to if (pages) "pages" else "books")
+                            if (showPages != pages) analytics.log(Events.STATS_CHART_CHANGED, Params.UNIT to if (pages) "pages" else "books")
                             showPages = pages
                         },
                         shape = SegmentedButtonDefaults.itemShape(index, 2),

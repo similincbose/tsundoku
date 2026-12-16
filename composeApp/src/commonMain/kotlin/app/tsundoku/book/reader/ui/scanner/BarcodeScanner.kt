@@ -7,7 +7,7 @@ sealed interface ScanResult {
     data class Scanned(val rawValue: String) : ScanResult
     data object Cancelled : ScanResult
     /** The camera or scanner couldn't run: no permission, no camera, or not ready yet. */
-    data class Unavailable(val message: String) : ScanResult
+    data class Unavailable(val message: String, val cause: Throwable? = null) : ScanResult
 }
 
 /**

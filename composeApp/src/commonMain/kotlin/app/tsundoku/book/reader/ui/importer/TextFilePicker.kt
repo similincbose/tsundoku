@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 sealed interface TextFileResult {
     data class Picked(val text: String) : TextFileResult
     data object Cancelled : TextFileResult
-    data class Failed(val message: String) : TextFileResult
+    data class Failed(val message: String, val cause: Throwable? = null) : TextFileResult
 }
 
 /** Exports are a few hundred KB; anything far larger isn't one. */

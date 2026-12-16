@@ -1,13 +1,15 @@
 package app.tsundoku.book.reader.ui.history
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.bookParams
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.bookParams
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.models.LibraryEntry
 import app.tsundoku.book.reader.data.models.FinishedRead
 import app.tsundoku.book.reader.data.repo.LibraryRepository
@@ -48,13 +50,13 @@ class HistoryViewModel(
     fun setRating(workKey: String, rating: Double?) {
         analytics.log(
             if (rating == null) Events.RATING_CLEARED else Events.RATING_SET,
-            "rating" to rating, "source" to "history", *bookParams(workKey)
+            Params.RATING to rating, Params.SOURCE to Sources.HISTORY, *bookParams(workKey)
         )
         viewModelScope.launch { libraryRepository.setRating(workKey, rating) }
     }
 
     fun saveNotes(workKey: String, notes: String) {
-        analytics.log(Events.NOTES_SAVED, "length" to notes.trim().length, "source" to "history", *bookParams(workKey))
+        analytics.log(Events.NOTES_SAVED, Params.LENGTH to notes.trim().length, Params.SOURCE to Sources.HISTORY, *bookParams(workKey))
         viewModelScope.launch { libraryRepository.setNotes(workKey, notes) }
     }
 }

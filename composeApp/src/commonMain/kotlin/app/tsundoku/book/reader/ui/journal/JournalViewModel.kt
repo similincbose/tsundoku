@@ -1,12 +1,13 @@
 package app.tsundoku.book.reader.ui.journal
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.models.LibraryEntry
 import app.tsundoku.book.reader.data.models.ProgressEntry
 import app.tsundoku.book.reader.data.repo.LibraryRepository
@@ -42,7 +43,7 @@ class JournalViewModel(
     }
 
     fun setNotesOnly(value: Boolean) {
-        analytics.log(Events.JOURNAL_FILTER_CHANGED, "notes_only" to value)
+        analytics.log(Events.JOURNAL_FILTER_CHANGED, Params.NOTES_ONLY to value)
         uiState.value = uiState.value.copy(notesOnly = value)
     }
 }

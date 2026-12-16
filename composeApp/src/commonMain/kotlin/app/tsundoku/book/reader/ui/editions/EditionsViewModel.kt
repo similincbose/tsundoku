@@ -1,13 +1,15 @@
 package app.tsundoku.book.reader.ui.editions
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.bookParams
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.bookParams
+import app.tsundoku.book.reader.analytics.log
 import com.skydoves.sandwich.ApiResponse
 import app.tsundoku.book.reader.data.models.BookError
 import app.tsundoku.book.reader.data.models.Edition
@@ -64,7 +66,12 @@ class EditionsViewModel(
         load()
     }
 
-    fun load() {
+    fun retry() {
+        analytics.log(Events.RETRY_TAPPED, Params.SOURCE to Sources.EDITIONS)
+        load()
+    }
+
+    private fun load() {
         viewModelScope.launch {
             uiState.value = uiState.value.copy(isLoading = true, error = null)
             val entry = libraryRepository.observeEntry(workKey).first()
@@ -76,6 +83,7 @@ class EditionsViewModel(
             when (val response = bookRepository.getEditions(workKey)) {
                 is ApiResponse.Success -> {
                     val editions = response.data
+                    analytics.log(Events.EDITIONS_LOADED, Params.COUNT to editions.size, *bookParams(workKey))
                     val languages = editions.mapNotNull { it.languageCode }
                         .groupingBy { it }.eachCount()
                         .entries.sortedByDescending { it.value }
@@ -92,7 +100,7 @@ class EditionsViewModel(
 
                 is ApiResponse.Failure -> {
                     val error = ApiErrorMapper.map(response)
-                    analytics.log(Events.LOAD_FAILED, "source" to "editions", "error" to error)
+                    analytics.log(Events.LOAD_FAILED, Params.SOURCE to Sources.EDITIONS, Params.ERROR to error)
                     uiState.value = uiState.value.copy(isLoading = false, error = error)
                 }
             }
@@ -100,14 +108,14 @@ class EditionsViewModel(
     }
 
     fun onLanguageSelected(code: String?) {
-        analytics.log(Events.EDITION_LANGUAGE_SELECTED, "language" to (code ?: "all"))
+        analytics.log(Events.EDITION_LANGUAGE_SELECTED, Params.LANGUAGE to (code ?: "all"))
         uiState.value = uiState.value.copy(languageFilter = code)
     }
 
     fun choose(edition: Edition) {
         analytics.log(
             Events.EDITION_CHOSEN,
-            "edition_id" to edition.key, "language" to edition.languageCode, "format" to edition.format?.lowercase(), *bookParams(workKey)
+            Params.EDITION_ID to edition.key, Params.LANGUAGE to edition.languageCode, Params.FORMAT to edition.format?.lowercase(), *bookParams(workKey)
         )
         viewModelScope.launch {
             libraryRepository.chooseEdition(workKey, edition)

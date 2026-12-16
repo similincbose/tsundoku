@@ -1,8 +1,7 @@
 package app.tsundoku.book.reader.ui.settings
 
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.LocalAnalytics
-import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.ui.components.rememberLinkOpener
+import app.tsundoku.book.reader.analytics.Dialogs
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.foundation.clickable
@@ -43,8 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.local.preference.AppPreference
 import app.tsundoku.book.reader.ui.components.Eyebrow
 import app.tsundoku.book.reader.ui.backup.rememberDriveAuthorizer
@@ -66,7 +68,7 @@ fun SettingsScreen(
     onImportClick: () -> Unit
 ) {
     val state by viewModel.uiState
-    val uriHandler = LocalUriHandler.current
+    val openLink = rememberLinkOpener(viewModel::onLinkFailed)
     val analytics = LocalAnalytics.current
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
@@ -147,7 +149,10 @@ fun SettingsScreen(
                 ActionRow(label = "Clear search history", onClick = viewModel::clearSearchHistory)
                 ActionRow(
                     label = "Clear library",
-                    onClick = { confirmClear = true },
+                    onClick = {
+                        analytics.log(Events.DIALOG_SHOWN, Params.DIALOG to Dialogs.CLEAR_LIBRARY)
+                        confirmClear = true
+                    },
                     isDestructive = true,
                     enabled = state.libraryCount > 0
                 )
@@ -195,7 +200,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Share usage data", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            text = "Helps improve Tsundoku with how you use it, and reports when it crashes",
+                            text = "Helps improve Tsundoku with how you use it, and reports when it crashes or something goes wrong",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -210,7 +215,7 @@ fun SettingsScreen(
                         "Usage data, when on, goes to Google Firebase with an ID for this installation, not your name: " +
                         "the screens you open, the books you view, and what you do with them, such as shelves, ratings, moods, " +
                         "pace and progress. It never includes your notes, tags, your own moods and warnings, what you search for, " +
-                        "or the titles of books you typed in. Crash reports go there too. " +
+                        "or the titles of books you typed in. Reports of crashes, errors and slow connections go there too. " +
                         "Searches and book lookups are sent to Open Library to fetch results. " +
                         "Google Books is sent some searches, ISBNs, and the titles and authors of books you open, to fill in " +
                         "missing details and find ebook prices. On Android, barcodes are read by Google's scanner in Google Play services."
@@ -224,12 +229,12 @@ fun SettingsScreen(
                         "Archive. Information can be incomplete or vary between editions."
                 )
                 LinkRow(label = "Open Library", onClick = {
-                    analytics.log(Events.LINK_OPENED, "link" to "open_library")
-                    uriHandler.openUri(OPEN_LIBRARY_URL)
+                    analytics.log(Events.LINK_OPENED, Params.LINK to "open_library")
+                    openLink("open_library", OPEN_LIBRARY_URL)
                 })
                 LinkRow(label = "Open Library API", onClick = {
-                    analytics.log(Events.LINK_OPENED, "link" to "open_library_api")
-                    uriHandler.openUri(OPEN_LIBRARY_API_URL)
+                    analytics.log(Events.LINK_OPENED, Params.LINK to "open_library_api")
+                    openLink("open_library_api", OPEN_LIBRARY_API_URL)
                 })
             }
         }
@@ -254,8 +259,12 @@ fun SettingsScreen(
     }
 
     if (confirmClear) {
+        val keepLibrary = {
+            analytics.log(Events.DIALOG_DISMISSED, Params.DIALOG to Dialogs.CLEAR_LIBRARY)
+            confirmClear = false
+        }
         AlertDialog(
-            onDismissRequest = { confirmClear = false },
+            onDismissRequest = keepLibrary,
             title = { Text("Clear your library?") },
             text = {
                 Text(
@@ -270,7 +279,7 @@ fun SettingsScreen(
                 }) { Text("Clear library", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                TextButton(onClick = keepLibrary) { Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
         )
     }

@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 sealed interface SaveResult {
     data object Saved : SaveResult
     data object Cancelled : SaveResult
-    data class Failed(val message: String) : SaveResult
+    data class Failed(val message: String, val cause: Throwable? = null) : SaveResult
 }
 
 /**

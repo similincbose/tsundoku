@@ -1,6 +1,13 @@
 package app.tsundoku.book.reader.ui.home
 
-import app.tsundoku.book.reader.analytics.trackedBookClick
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Events
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -43,6 +50,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import app.tsundoku.book.reader.data.models.LibraryEntry
 import app.tsundoku.book.reader.data.models.ReadingStats
 import app.tsundoku.book.reader.data.models.ReadingStreak
@@ -82,13 +91,13 @@ fun HomeScreen(
         viewModel.refreshDate()
         onPauseOrDispose { }
     }
-    val openReading = trackedBookClick("home_reading", onBookClick)
-    val openUpNext = trackedBookClick("home_up_next", onBookClick)
-    val openForYou = trackedBookClick("home_for_you", onBookClick)
-    val openWantToRead = trackedBookClick("home_want_to_read", onBookClick)
-    val openFinished = trackedBookClick("home_recently_finished", onBookClick)
-    val openAdded = trackedBookClick("home_recently_added", onBookClick)
-    val openPick = trackedBookClick("home_pick", onBookClick)
+    val openReading = trackedBookClick(Sources.HOME_READING, onBookClick)
+    val openUpNext = trackedBookClick(Sources.HOME_UP_NEXT, onBookClick)
+    val openForYou = trackedBookClick(Sources.HOME_FOR_YOU, onBookClick)
+    val openWantToRead = trackedBookClick(Sources.HOME_WANT_TO_READ, onBookClick)
+    val openFinished = trackedBookClick(Sources.HOME_RECENTLY_FINISHED, onBookClick)
+    val openAdded = trackedBookClick(Sources.HOME_RECENTLY_ADDED, onBookClick)
+    val openPick = trackedBookClick(Sources.HOME_PICK, onBookClick)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -235,11 +244,11 @@ fun HomeScreen(
         PickDialog(
             entry = pick,
             onOpen = {
-                viewModel.dismissPick()
+                viewModel.dismissPick(opened = true)
                 openPick(pick.workKey)
             },
             onPickAgain = viewModel::pickRandom,
-            onDismiss = viewModel::dismissPick
+            onDismiss = { viewModel.dismissPick() }
         )
     }
 }
@@ -348,6 +357,14 @@ private fun CurrentlyReadingPager(
 ) {
     val pagerState = rememberPagerState(pageCount = { entries.size })
     val hasMore = entries.size > 1
+    val analytics = LocalAnalytics.current
+    val count by rememberUpdatedState(entries.size)
+    LaunchedEffect(pagerState) {
+        // The page it opens on isn't a swipe
+        snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
+            analytics.log(Events.READING_SWIPED, Params.POSITION to page + 1, Params.COUNT to count)
+        }
+    }
     Column(modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.sm)) {
         HorizontalPager(
             state = pagerState,

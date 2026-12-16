@@ -1,10 +1,6 @@
 package app.tsundoku.book.reader.ui.bookdetails
 
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.LocalAnalytics
-import app.tsundoku.book.reader.analytics.eventParams
-import app.tsundoku.book.reader.analytics.log
-import app.tsundoku.book.reader.analytics.trackedBookClick
+import app.tsundoku.book.reader.ui.components.rememberLinkOpener
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -110,6 +106,14 @@ import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.tsundoku.book.reader.analytics.Actions
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.eventParams
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import app.tsundoku.book.reader.data.models.Book
 import app.tsundoku.book.reader.data.models.BookFormat
 import app.tsundoku.book.reader.data.models.BookSummary
@@ -173,6 +177,7 @@ fun BookDetailsScreen(
     var showStatusSheet by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var confirmRemove by remember { mutableStateOf(false) }
+    val openLink = rememberLinkOpener(viewModel::onLinkFailed)
     val listState = rememberLazyListState()
     // Once the page moves, a fade sits behind the floating buttons so text slides under it
     // rather than running into them. Read through derivedStateOf: it flips once, not per pixel.
@@ -197,7 +202,10 @@ fun BookDetailsScreen(
                 isShowingSavedCopy = state.isShowingSavedCopy,
                 onAdd = viewModel::addToLibrary,
                 onSetStatus = viewModel::setStatus,
-                onChooseShelf = { showStatusSheet = true },
+                onChooseShelf = {
+                    viewModel.onShelfSheetOpened()
+                    showStatusSheet = true
+                },
                 onOpenTracker = { onOpenTracker(book.workKey) },
                 copy = CopyActions(
                     onRatingChange = viewModel::setRating,
@@ -232,8 +240,11 @@ fun BookDetailsScreen(
                 similarBooks = state.similarBooks,
                 series = state.series,
                 storeInfo = state.storeInfo,
-                onBuyLinkClick = viewModel::onBuyLinkOpened,
-                onBookClick = trackedBookClick("more_like_this", onBookClick),
+                onBuyLinkClick = { link ->
+                    viewModel.onBuyLinkOpened(link)
+                    openLink(link.store, link.url)
+                },
+                onBookClick = trackedBookClick(Sources.MORE_LIKE_THIS, onBookClick),
                 onEditBook = { onEditBook(book.workKey) }
             )
 
@@ -243,7 +254,7 @@ fun BookDetailsScreen(
 
             state.error != null -> ErrorState(
                 error = state.error!!,
-                onRetry = viewModel::load,
+                onRetry = viewModel::retry,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -288,6 +299,7 @@ fun BookDetailsScreen(
                         leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                         onClick = {
                             showMenu = false
+                            viewModel.onRemoveAsked()
                             confirmRemove = true
                         }
                     )
@@ -309,13 +321,20 @@ fun BookDetailsScreen(
                 viewModel.setStatus(it)
                 showStatusSheet = false
             },
-            onDismiss = { showStatusSheet = false }
+            onDismiss = {
+                viewModel.onShelfSheetDismissed()
+                showStatusSheet = false
+            }
         )
     }
     if (confirmRemove && book != null) {
+        val keep = {
+            viewModel.onRemoveDismissed()
+            confirmRemove = false
+        }
         val isManual = book.workKey.isManualKey
         AlertDialog(
-            onDismissRequest = { confirmRemove = false },
+            onDismissRequest = keep,
             title = { Text("Remove from your library?") },
             text = {
                 Text(
@@ -335,7 +354,7 @@ fun BookDetailsScreen(
                 }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
             // Only the destructive choice is red; the safe one stays neutral so two reds never meet
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Keep", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            dismissButton = { TextButton(onClick = keep) { Text("Keep", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         )
     }
 }
@@ -440,7 +459,7 @@ private fun BookDetailsContent(
             }
             item(key = "your-copy", contentType = "your-copy") {
                 YourCopy(entry = entry, canChooseEdition = copy.onChooseEdition != null, onOpen = {
-                    analytics.log(Events.COPY_SHEET_OPENED, "sheet" to it)
+                    analytics.log(Events.COPY_SHEET_OPENED, Params.SHEET to it)
                     openSheet = it
                 })
             }
@@ -1158,7 +1177,6 @@ private fun Description(text: String, source: DataSource, onExpand: () -> Unit) 
 /** Shops that may have the book. Google's answer adds an ebook price and corrects the country. */
 @Composable
 private fun BuyLinks(book: Book, storeInfo: StoreInfo?, onLinkClick: (StoreLink) -> Unit) {
-    val uriHandler = LocalUriHandler.current
     val country = storeInfo?.country ?: Locale.current.region
     val links = remember(book, storeInfo, country) { StoreLinks.of(book, country, storeInfo?.ebook) }
     Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg)) {
@@ -1170,7 +1188,6 @@ private fun BuyLinks(book: Book, storeInfo: StoreInfo?, onLinkClick: (StoreLink)
                     .heightIn(min = 48.dp)
                     .clickable(onClickLabel = "Open ${link.store}") {
                         onLinkClick(link)
-                        uriHandler.openUri(link.url)
                     },
                 verticalAlignment = Alignment.CenterVertically
             ) {

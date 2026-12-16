@@ -32,9 +32,9 @@ actual fun rememberTextFileSaver(onResult: (SaveResult) -> Unit): (fileName: Str
             val written = withContext(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.encodeToByteArray()) } != null
-                }.getOrDefault(false)
+                }
             }
-            report(if (written) SaveResult.Saved else SaveResult.Failed("The file couldn't be saved there."))
+            report(if (written.getOrDefault(false)) SaveResult.Saved else SaveResult.Failed("The file couldn't be saved there.", written.exceptionOrNull()))
         }
     }
     return remember {

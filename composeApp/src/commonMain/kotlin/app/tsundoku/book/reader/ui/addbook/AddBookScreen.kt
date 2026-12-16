@@ -90,26 +90,35 @@ fun AddBookScreen(
     val showErrors = state.triedToSave
     val pickPhoto = rememberCoverPhotoPicker(viewModel::onCoverPicked)
     var confirmDiscard by remember { mutableStateOf(false) }
-    val leave = { if (state.hasUnsavedChanges) confirmDiscard = true else onBackClick() }
+    val askToDiscard = {
+        viewModel.onDiscardAsked()
+        confirmDiscard = true
+    }
+    val leave = { if (state.hasUnsavedChanges) askToDiscard() else onBackClick() }
 
     // One handler for both the system back gesture and the toolbar arrow; it only steps in when there's something to lose
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = state.hasUnsavedChanges,
-        onBackCompleted = { confirmDiscard = true }
+        onBackCompleted = askToDiscard
     )
     if (confirmDiscard) {
+        val keepEditing = {
+            viewModel.onDiscardDismissed()
+            confirmDiscard = false
+        }
         AlertDialog(
-            onDismissRequest = { confirmDiscard = false },
+            onDismissRequest = keepEditing,
             title = { Text(if (state.editKey != null) "Discard your changes?" else "Discard this book?") },
             text = { Text(if (state.editKey != null) "The book keeps its saved details." else "Nothing you've typed will be kept.") },
             confirmButton = {
                 TextButton(onClick = {
+                    viewModel.onDiscarded()
                     confirmDiscard = false
                     onBackClick()
                 }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("Keep editing", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            dismissButton = { TextButton(onClick = keepEditing) { Text("Keep editing", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         )
     }
 

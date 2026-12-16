@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.data.local.cache
 
+import app.tsundoku.book.reader.analytics.unreadable
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Analytics
 import app.tsundoku.book.reader.data.models.BookPage
 import app.tsundoku.book.reader.database.BookTrackerDatabase
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,7 +23,8 @@ class PageCache(
     private val database: BookTrackerDatabase,
     private val json: Json,
     private val clock: Clock = Clock.System,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val analytics: Analytics = NoAnalytics
 ) {
 
     companion object {
@@ -34,7 +39,9 @@ class PageCache(
     suspend fun get(key: String): Saved? = withContext(dispatcher) {
         val row = queries.selectByKey(key).executeAsOneOrNull() ?: return@withContext null
         // A body written by an older version of the app that no longer reads is simply ignored
-        runCatching { Saved(json.decodeFromString<BookPage>(row.body), Instant.fromEpochMilliseconds(row.stored_at)) }.getOrNull()
+        runCatching { Saved(json.decodeFromString<BookPage>(row.body), Instant.fromEpochMilliseconds(row.stored_at)) }
+            .onFailure { analytics.unreadable(Sources.PAGE_CACHE, it) }
+            .getOrNull()
     }
 
     suspend fun put(key: String, page: BookPage) = putText(key, json.encodeToString(page))

@@ -132,7 +132,8 @@ RECOMMEND_PROXY_TOKEN=the-proxy-app-token
 
 ## Analytics
 
-`analytics/Events.kt` lists every event. To watch them arrive live in Firebase's DebugView:
+`analytics/Events.kt` lists every event and the details it can carry. New features add theirs there in the
+same change (the steps are in CLAUDE.md). To watch them arrive live in Firebase's DebugView:
 
 ```bash
 adb shell setprop debug.firebase.analytics.app app.tsundoku.book.reader

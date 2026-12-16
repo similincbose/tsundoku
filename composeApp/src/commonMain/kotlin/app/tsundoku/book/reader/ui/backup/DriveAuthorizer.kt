@@ -8,7 +8,7 @@ sealed interface DriveAccess {
     /** Access needs the reader to agree, which a background backup can't ask for. */
     data object NeedsConsent : DriveAccess
     data object Cancelled : DriveAccess
-    data class Unavailable(val message: String) : DriveAccess
+    data class Unavailable(val message: String, val code: Int? = null, val cause: Throwable? = null) : DriveAccess
 }
 
 interface DriveAuthorizer {

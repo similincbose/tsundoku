@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.data.repo
 
+import app.tsundoku.book.reader.analytics.unreadable
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Analytics
 import app.tsundoku.book.reader.data.models.BookError
 import app.tsundoku.book.reader.utils.ApiErrorMapper
 import com.skydoves.sandwich.ApiResponse
@@ -46,7 +50,8 @@ class RecommendationRepository(
     private val bookRepository: BookRepository,
     private val pageCache: PageCache,
     private val json: Json,
-    private val clock: Clock = Clock.System
+    private val clock: Clock = Clock.System,
+    private val analytics: Analytics = NoAnalytics
 ) {
 
     companion object {
@@ -80,7 +85,9 @@ class RecommendationRepository(
         if (history.isEmpty()) return Result.NeedsHistory
         val fingerprint = fingerprint(entries)
         val saved = pageCache.getText(CACHE_KEY)?.let { (body, at) ->
-            runCatching { json.decodeFromString<Saved>(body) }.getOrNull()?.let { it to at }
+            runCatching { json.decodeFromString<Saved>(body) }
+                .onFailure { analytics.unreadable(Sources.FOR_YOU_CACHE, it) }
+                .getOrNull()?.let { it to at }
         }
         val inLibrary = entries.mapTo(HashSet()) { it.workKey }
         if (!refresh && saved != null && saved.first.fingerprint == fingerprint && clock.now() - saved.second < FRESH_FOR) {

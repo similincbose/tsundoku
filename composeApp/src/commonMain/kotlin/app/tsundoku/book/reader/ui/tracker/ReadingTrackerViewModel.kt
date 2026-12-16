@@ -1,13 +1,15 @@
 package app.tsundoku.book.reader.ui.tracker
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.eventParams
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.eventParams
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.local.preference.AppPreference
 import app.tsundoku.book.reader.data.models.LibraryEntry
 import app.tsundoku.book.reader.data.models.ProgressEntry
@@ -73,7 +75,11 @@ class ReadingTrackerViewModel(
         }
     }
 
+    /** How the page about to be saved was entered: "typed", or with the plus and minus "buttons". */
+    private var pageMethod: String? = null
+
     fun onPageInputChanged(value: String) {
+        pageMethod = "typed"
         uiState.value = uiState.value.copy(pageInput = value.filter { it.isDigit() }.take(6), pageError = null)
     }
 
@@ -86,6 +92,7 @@ class ReadingTrackerViewModel(
     }
 
     fun adjustPage(delta: Int) {
+        pageMethod = "buttons"
         val state = uiState.value
         val current = state.pageInput.toIntOrNull() ?: state.entry?.currentPage ?: 0
         val total = state.entry?.totalPages
@@ -104,7 +111,7 @@ class ReadingTrackerViewModel(
                 PageCheck.Negative -> "negative"
                 else -> "beyond_end"
             }
-            analytics.log(Events.PROGRESS_REJECTED, "reason" to reason, "format" to entry.format)
+            analytics.log(Events.PROGRESS_REJECTED, Params.REASON to reason, Params.FORMAT to entry.format)
         }
         when (check) {
             PageCheck.NotANumber -> setPageError(if (audio) "Enter the minutes you've listened" else "Enter the page you're on")
@@ -114,16 +121,18 @@ class ReadingTrackerViewModel(
             )
             is PageCheck.Valid -> {
                 if (check.page == entry.currentPage && state.noteInput.isBlank() && entry.status == ReadingStatus.READING) {
+                    analytics.log(Events.PROGRESS_REJECTED, Params.REASON to "unchanged", Params.FORMAT to entry.format)
                     setPageError(if (audio) "You're already at ${Durations.minutes(check.page)}" else "You're already on page ${check.page}")
                     return
                 }
                 analytics.log(
                     Events.PROGRESS_SAVED,
-                    "format" to entry.format,
-                    "amount" to check.page - entry.currentPage,
-                    "percent" to ReadingProgress.percent(check.page, entry.totalPages),
-                    "has_note" to state.noteInput.isNotBlank(),
-                    "from" to entry.status,
+                    Params.FORMAT to entry.format,
+                    Params.AMOUNT to check.page - entry.currentPage,
+                    Params.PERCENT to ReadingProgress.percent(check.page, entry.totalPages),
+                    Params.HAS_NOTE to state.noteInput.isNotBlank(),
+                    Params.FROM to entry.status,
+                    Params.METHOD to pageMethod,
                     *entry.book.eventParams()
                 )
                 viewModelScope.launch {
@@ -139,10 +148,11 @@ class ReadingTrackerViewModel(
         val input = uiState.value.totalPagesInput
         val pages = if (input.isBlank()) null else ReadingProgress.parseTotalPages(input)
         if (input.isNotBlank() && pages == null) {
+            analytics.log(Events.LENGTH_REJECTED, Params.FORMAT to uiState.value.entry?.format)
             uiState.value = uiState.value.copy(totalPagesError = if (audio) "Enter a length above 0 minutes" else "Enter a page count above 0")
             return
         }
-        analytics.log(Events.LENGTH_CHANGED, "format" to uiState.value.entry?.format, "length" to (pages ?: 0))
+        analytics.log(Events.LENGTH_CHANGED, Params.FORMAT to uiState.value.entry?.format, Params.LENGTH to (pages ?: 0))
         viewModelScope.launch {
             libraryRepository.setTotalPages(workKey, pages)
             uiState.value = uiState.value.copy(message = if (audio) "Length updated" else "Page count updated")
@@ -153,7 +163,7 @@ class ReadingTrackerViewModel(
         uiState.value.entry?.let { entry ->
             analytics.log(
                 Events.SHELF_CHANGED,
-                "from" to entry.status, "to" to ReadingStatus.FINISHED, "source" to "tracker", *entry.book.eventParams()
+                Params.FROM to entry.status, Params.TO to ReadingStatus.FINISHED, Params.SOURCE to Sources.TRACKER, *entry.book.eventParams()
             )
         }
         viewModelScope.launch {

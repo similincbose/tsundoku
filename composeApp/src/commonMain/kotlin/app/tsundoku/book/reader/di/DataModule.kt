@@ -21,15 +21,15 @@ val dataModule = module {
     single { LibraryRepository(database = get()) }
 
 
-    single { PageCache(database = get(), json = get()) }
+    single { PageCache(database = get(), json = get(), analytics = get()) }
 
     single { BookRepository(apis = get(), googleBooks = get(), pageCache = get()) }
 
-    single { BackupRepository(database = get(), prefs = get(), json = get()) }
+    single { BackupRepository(database = get(), prefs = get(), json = get(), analytics = get()) }
 
     single { GoogleDriveApis(client = get(), json = get()) }
 
     single { DriveBackup(backups = get(), drive = get(), prefs = get()) }
 
-    single { RecommendationRepository(apis = get(), bookRepository = get(), pageCache = get(), json = get()) }
+    single { RecommendationRepository(apis = get(), bookRepository = get(), pageCache = get(), json = get(), analytics = get()) }
 }

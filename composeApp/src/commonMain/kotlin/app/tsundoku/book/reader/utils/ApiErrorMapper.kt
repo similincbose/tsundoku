@@ -2,7 +2,6 @@ package app.tsundoku.book.reader.utils
 
 import com.skydoves.sandwich.ApiResponse
 import com.skydoves.sandwich.ktor.statusCode
-import com.skydoves.sandwich.message
 import app.tsundoku.book.reader.data.models.BookError
 
 /** Translates a Sandwich failure into one of our own errors. */
@@ -10,7 +9,7 @@ object ApiErrorMapper {
 
     fun map(failure: ApiResponse.Failure<*>): BookError = when (failure) {
         is ApiResponse.Failure.Error -> mapError(failure)
-        is ApiResponse.Failure.Exception -> mapException(failure)
+        is ApiResponse.Failure.Exception -> map(failure.throwable)
     }
 
     private fun mapError(failure: ApiResponse.Failure.Error): BookError {
@@ -30,12 +29,11 @@ object ApiErrorMapper {
      * Exception class names and messages differ between OkHttp (Android) and
      * NSURLSession (iOS), so the whole cause chain is checked for both.
      */
-    private fun mapException(failure: ApiResponse.Failure.Exception): BookError {
+    fun map(error: Throwable): BookError {
         // Raised by the repository for a work whose merge redirects never resolve
-        if (failure.throwable is NoSuchElementException) return BookError.NOT_FOUND
-        val chain = generateSequence(failure.throwable) { it.cause }.take(MAX_CAUSES).toList()
-        val description = (chain.joinToString(" ") { "${it::class.simpleName} ${it.message}" } + " " + failure.message())
-            .lowercase()
+        if (error is NoSuchElementException) return BookError.NOT_FOUND
+        val chain = generateSequence(error) { it.cause }.take(MAX_CAUSES).toList()
+        val description = chain.joinToString(" ") { "${it::class.simpleName} ${it.message}" }.lowercase()
         return when {
             OFFLINE.any { it in description } -> BookError.NETWORK
             TIMEOUT.any { it in description } -> BookError.SLOW

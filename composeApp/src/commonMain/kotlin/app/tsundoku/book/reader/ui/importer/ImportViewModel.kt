@@ -1,12 +1,15 @@
 package app.tsundoku.book.reader.ui.importer
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Results
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.log
 import com.skydoves.sandwich.ApiResponse
 import app.tsundoku.book.reader.data.importer.ExportReader
 import app.tsundoku.book.reader.data.importer.ImportSource
@@ -77,9 +80,10 @@ class ImportViewModel(
 
     fun onFilePicked(result: TextFileResult) {
         when (result) {
-            TextFileResult.Cancelled -> analytics.log(Events.IMPORT_FILE_PICKED, "result" to "cancelled")
+            TextFileResult.Cancelled -> analytics.log(Events.IMPORT_FILE_PICKED, Params.RESULT to Results.CANCELLED)
             is TextFileResult.Failed -> {
-                analytics.log(Events.IMPORT_FILE_PICKED, "result" to "unreadable")
+                analytics.log(Events.IMPORT_FILE_PICKED, Params.RESULT to Results.UNREADABLE)
+                result.cause?.let { analytics.recordError(Sources.IMPORT_FILE, it) }
                 uiState.value = uiState.value.copy(message = result.message)
             }
             is TextFileResult.Picked -> start(result.text)
@@ -94,13 +98,13 @@ class ImportViewModel(
         val file = try {
             ExportReader.read(text)
         } catch (_: ExportReader.UnknownFormatException) {
-            analytics.log(Events.IMPORT_FILE_PICKED, "result" to "unknown_format")
+            analytics.log(Events.IMPORT_FILE_PICKED, Params.RESULT to Results.UNKNOWN_FORMAT)
             uiState.value = uiState.value.copy(message = "That file isn't a Goodreads or StoryGraph export.")
             return
         }
         analytics.log(
             Events.IMPORT_FILE_PICKED,
-            "result" to if (file.books.isEmpty()) "empty" else "ok", "source" to file.source, "count" to file.books.size
+            Params.RESULT to if (file.books.isEmpty()) Results.EMPTY else Results.OK, Params.SOURCE to file.source, Params.COUNT to file.books.size
         )
         if (file.books.isEmpty()) {
             uiState.value = uiState.value.copy(message = "That export has no books in it.")
@@ -118,8 +122,8 @@ class ImportViewModel(
         val state = uiState.value
         analytics.log(
             Events.IMPORT_MATCHED,
-            "source" to state.source, "count" to state.rows.size,
-            *MatchState.entries.map { "matched_${it.name.lowercase()}" to state.count(it) }.toTypedArray()
+            Params.SOURCE to state.source, Params.COUNT to state.rows.size,
+            *MatchState.entries.map { Params.matched(it.name) to state.count(it) }.toTypedArray()
         )
     }
 
@@ -149,7 +153,7 @@ class ImportViewModel(
     fun retryFailed() {
         val failed = uiState.value.rows.filter { it.state == MatchState.FAILED }
         if (failed.isEmpty()) return
-        analytics.log(Events.IMPORT_RETRIED, "count" to failed.size)
+        analytics.log(Events.IMPORT_RETRIED, Params.COUNT to failed.size)
         failed.forEach { row -> update(row.id) { it.copy(state = MatchState.PENDING) } }
         uiState.value = uiState.value.copy(phase = Phase.MATCHING)
         viewModelScope.launch {
@@ -225,6 +229,7 @@ class ImportViewModel(
     }
 
     fun setAllSelected(selected: Boolean) {
+        analytics.log(Events.IMPORT_SELECT_ALL, Params.ENABLED to selected, Params.COUNT to uiState.value.count(MatchState.FOUND))
         uiState.value = uiState.value.copy(
             rows = uiState.value.rows.map { if (it.state == MatchState.FOUND) it.copy(isSelected = selected) else it }
         )
@@ -241,9 +246,20 @@ class ImportViewModel(
             }
             analytics.log(
                 Events.IMPORT_COMPLETED,
-                "source" to uiState.value.source, "count" to imported, "offered" to uiState.value.count(MatchState.FOUND)
+                Params.SOURCE to uiState.value.source, Params.COUNT to imported, Params.OFFERED to uiState.value.count(MatchState.FOUND)
             )
             uiState.value = uiState.value.copy(phase = Phase.DONE, importedCount = imported)
+        }
+    }
+
+    /** Leaving before the end says where an import goes wrong or takes too long. */
+    override fun onCleared() {
+        val state = uiState.value
+        if (state.phase != Phase.CHOOSE_FILE && state.phase != Phase.DONE) {
+            analytics.log(
+                Events.IMPORT_ABANDONED,
+                Params.PHASE to state.phase, Params.SOURCE to state.source, Params.COUNT to state.rows.size, Params.FOUND to (state.count(MatchState.FOUND) > 0)
+            )
         }
     }
 

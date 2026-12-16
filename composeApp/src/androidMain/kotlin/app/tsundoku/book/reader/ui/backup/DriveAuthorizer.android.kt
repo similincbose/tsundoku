@@ -30,9 +30,10 @@ actual fun rememberDriveAuthorizer(): DriveAuthorizer {
         val access = if (result.resultCode != Activity.RESULT_OK) {
             DriveAccess.Cancelled
         } else {
-            runCatching { client.getAuthorizationResultFromIntent(result.data) }
-                .getOrNull()?.accessToken?.let { DriveAccess.Granted(it) }
-                ?: DriveAccess.Unavailable("Google didn't grant access to Drive.")
+            val consent = runCatching { client.getAuthorizationResultFromIntent(result.data) }
+            val error = consent.exceptionOrNull()
+            consent.getOrNull()?.accessToken?.let { DriveAccess.Granted(it) }
+                ?: DriveAccess.Unavailable("Google didn't grant access to Drive.", (error as? ApiException)?.statusCode, error)
         }
         waiting.complete(access)
     }
@@ -48,7 +49,7 @@ actual fun rememberDriveAuthorizer(): DriveAuthorizer {
                 val result = try {
                     requestAccess(request)
                 } catch (error: ApiException) {
-                    return DriveAccess.Unavailable(explain(error))
+                    return DriveAccess.Unavailable(explain(error), error.statusCode, error)
                 }
                 val consent = result.pendingIntent
                 if (result.hasResolution() && consent != null) {

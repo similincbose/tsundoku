@@ -1,6 +1,5 @@
 package app.tsundoku.book.reader.ui.discover
 
-import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +23,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import kotlin.time.Instant
 import kotlin.time.Clock
 import app.tsundoku.book.reader.utils.DateLabels
@@ -51,8 +52,8 @@ fun DiscoverScreen(
 ) {
     val state by viewModel.uiState
     val gridState = rememberLazyGridState()
-    val openTrending = trackedBookClick("discover_trending", onBookClick)
-    val openSubject = trackedBookClick("discover_subject", onBookClick)
+    val openTrending = trackedBookClick(Sources.DISCOVER_TRENDING, onBookClick)
+    val openSubject = trackedBookClick(Sources.DISCOVER_SUBJECT, onBookClick)
 
     val shouldLoadMore by remember {
         derivedStateOf {

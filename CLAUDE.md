@@ -84,7 +84,15 @@ Picked photos are JPEGs in app storage (`CoverFiles`, expect/actual; Android nee
 
 `Analytics` (`analytics/`) is the one interface to Firebase: `FirebaseAnalyticsClient` in Kotlin on Android and in Swift on iOS, passed into `MainViewController`. ViewModels take it as a last constructor parameter defaulting to `NoAnalytics`; those registered by hand in `ViewModelModule` must be given `get()`, or they silently track nothing. Composables use `LocalAnalytics`, and lists wrap their click in `trackedBookClick(source, …)`.
 
-- A new choice the reader can make gets an event in `Events`, logged with `analytics.log(…)`. Reuse parameter names (Firebase reports on 50 at most).
+- **Every new feature ships with its analytics, in the same change.** Each new screen, button, link, toggle, filter, sheet, saved form and failure a reader can meet gets logged; when a feature changes or goes, update or remove its events too. The steps:
+  1. Add the event to `Events`, and any new detail to `Params` (a `Param` type, so a name typed out as text doesn't compile). Reuse existing params first, as Firebase reports on 50 at most. Put values in `Sources`, `Results`, `Actions` or `Dialogs` rather than typing them out.
+  2. Log it where the action happens with `analytics.log(Events.X, Params.Y to value)`, usually in the ViewModel. A new list of books uses `trackedBookClick(Sources.X, …)`; a new route logs its own `screen_view`, named by the start of the route.
+  3. A new setting calls `trackSetting`, and also gets a `UserProperties` entry if reports should be grouped by it.
+  4. Cover it in `AnalyticsTest` if it's near anything the reader writes.
+- **No silent failures.** Never swallow an error with a bare `getOrNull()` or `catch (_: …)`: log an event for what the reader lost, and call `analytics.recordError(Sources.X, error)` unless it's only the connection (`ApiErrorMapper.map(error)` tells them apart). Results handed back from platform code (`TextFileResult.Failed`, `DriveAccess.Unavailable`, …) carry a `cause` for this.
+- `recordError` sends an error's type and stack, never its message, which can quote a search, the API key in an address, or saved text. Keep it so in both clients.
+- `networkReports` (on the one `HttpClient`) logs every failed or slow request, so lookups needn't log their own; screens still log `load_failed` when the reader sees an error.
+- Crash reports carry the `CrashKeys` (screen, book) and every user property. Open web links with `rememberLinkOpener`: `uriHandler.openUri` alone crashes when no app can open the link.
 - Never log what the reader wrote: notes, tags, their own moods and warnings, search text, hand-added titles. Log counts and lengths, and use `bookParams`/`eventParams()` for books, which already hide manual ones. `AnalyticsTest` checks for leaks.
 - What's collected is described to readers in Settings → Privacy; keep that text true.
 

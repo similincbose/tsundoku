@@ -1,13 +1,19 @@
 package app.tsundoku.book.reader.ui.settings
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.UserProperties
-import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.ui.components.LINK_FAILED_MESSAGE
+import app.tsundoku.book.reader.ui.backup.logDriveError
+import app.tsundoku.book.reader.ui.backup.logDriveAccess
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Results
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.UserProperties
+import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.local.preference.AppPreference
 import app.tsundoku.book.reader.data.repo.LibraryRepository
 import app.tsundoku.book.reader.data.backup.BackupRepository
@@ -70,7 +76,7 @@ class SettingsViewModel(
     private fun onOff(value: Boolean) = if (value) "on" else "off"
 
     private fun trackSetting(setting: String, value: String) =
-        analytics.log(Events.SETTING_CHANGED, "setting" to setting, "value" to value)
+        analytics.log(Events.SETTING_CHANGED, Params.SETTING to setting, Params.VALUE to value)
 
     /** Turning it off is the last thing logged; turning it on is the first. */
     fun setShareUsageData(enabled: Boolean) {
@@ -106,11 +112,12 @@ class SettingsViewModel(
 
     fun onExportResult(result: SaveResult) {
         val outcome = when (result) {
-            SaveResult.Saved -> "saved"
-            SaveResult.Cancelled -> "cancelled"
-            is SaveResult.Failed -> "failed"
+            SaveResult.Saved -> Results.SAVED
+            SaveResult.Cancelled -> Results.CANCELLED
+            is SaveResult.Failed -> Results.FAILED
         }
-        analytics.log(Events.LIBRARY_EXPORTED, "result" to outcome, "count" to uiState.value.libraryCount)
+        analytics.log(Events.LIBRARY_EXPORTED, Params.RESULT to outcome, Params.COUNT to uiState.value.libraryCount)
+        (result as? SaveResult.Failed)?.cause?.let { analytics.recordError(Sources.EXPORT, it) }
         val message = when (result) {
             SaveResult.Saved -> "Library exported"
             SaveResult.Cancelled -> null
@@ -129,13 +136,13 @@ class SettingsViewModel(
     /** Runs a Drive action once access is in hand; [access] comes from the screen's Google sign-in. */
     fun backUpToDrive(access: suspend () -> DriveAccess) = withDrive(Events.DRIVE_BACKUP, access) { token ->
         val at = driveBackup.backUp(token)
-        analytics.log(Events.DRIVE_BACKUP, "result" to "done", "source" to "manual", "count" to uiState.value.libraryCount)
+        analytics.log(Events.DRIVE_BACKUP, Params.RESULT to Results.DONE, Params.SOURCE to Sources.MANUAL, Params.COUNT to uiState.value.libraryCount)
         uiState.value = uiState.value.copy(lastDriveBackup = at, message = "Backed up to Google Drive")
     }
 
     fun findDriveBackup(access: suspend () -> DriveAccess) = withDrive(Events.DRIVE_RESTORE, access) { token ->
         val found = driveBackup.find(token)
-        analytics.log(Events.DRIVE_RESTORE, "result" to if (found == null) "no_backup" else "found", "count" to found?.summary?.books)
+        analytics.log(Events.DRIVE_RESTORE, Params.RESULT to if (found == null) Results.NO_BACKUP else Results.FOUND, Params.COUNT to found?.summary?.books)
         uiState.value = if (found == null) {
             uiState.value.copy(message = "There's no backup in Google Drive yet")
         } else {
@@ -149,11 +156,10 @@ class SettingsViewModel(
         viewModelScope.launch {
             val message = try {
                 driveBackup.restore(found)
-                analytics.log(Events.DRIVE_RESTORE, "result" to "done", "count" to found.summary.books)
+                analytics.log(Events.DRIVE_RESTORE, Params.RESULT to Results.DONE, Params.COUNT to found.summary.books)
                 "Library restored from Google Drive"
             } catch (error: BackupRepository.UnreadableBackupException) {
-                analytics.log(Events.DRIVE_RESTORE, "result" to "unreadable")
-                analytics.recordError(error)
+                analytics.logDriveError(Events.DRIVE_RESTORE, error, Sources.MANUAL)
                 error.message
             }
             uiState.value = uiState.value.copy(isDriveWorking = false, message = message)
@@ -161,7 +167,7 @@ class SettingsViewModel(
     }
 
     fun cancelRestore() {
-        analytics.log(Events.DRIVE_RESTORE, "result" to "cancelled")
+        analytics.log(Events.DRIVE_RESTORE, Params.RESULT to Results.CANCELLED)
         uiState.value = uiState.value.copy(pendingRestore = null)
     }
 
@@ -170,44 +176,48 @@ class SettingsViewModel(
         if (uiState.value.isDriveWorking) return
         uiState.value = uiState.value.copy(isDriveWorking = true)
         viewModelScope.launch {
-            val message = when (val granted = access()) {
+            val granted = access()
+            analytics.logDriveAccess(event, granted, Sources.MANUAL)
+            val message = when (granted) {
                 is DriveAccess.Granted -> try {
                     action(granted.token)
                     null
                 } catch (error: GoogleDriveApis.DriveException) {
-                    analytics.log(event, "result" to "drive_error", "status" to error.status.toString())
-                    analytics.recordError(error)
+                    analytics.logDriveError(event, error, Sources.MANUAL)
                     if (error.status == 401 || error.status == 403) "Google Drive refused access. Try again." else "Google Drive couldn't be reached (${error.status})."
                 } catch (error: BackupRepository.UnreadableBackupException) {
-                    analytics.log(event, "result" to "unreadable")
-                    analytics.recordError(error)
+                    analytics.logDriveError(event, error, Sources.MANUAL)
                     error.message
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    analytics.log(event, "result" to "unreachable")
+                    analytics.logDriveError(event, error, Sources.MANUAL)
                     "Google Drive couldn't be reached. Check your connection."
                 }
-                DriveAccess.Cancelled -> null.also { analytics.log(event, "result" to "sign_in_cancelled") }
-                DriveAccess.NeedsConsent -> "Allow access to Google Drive to continue.".also { analytics.log(event, "result" to "no_consent") }
-                is DriveAccess.Unavailable -> granted.message.also { analytics.log(event, "result" to "sign_in_unavailable") }
+                DriveAccess.Cancelled -> null
+                DriveAccess.NeedsConsent -> "Allow access to Google Drive to continue."
+                is DriveAccess.Unavailable -> granted.message
             }
             uiState.value = uiState.value.copy(isDriveWorking = false, message = message ?: uiState.value.message)
         }
     }
 
     fun clearSearchHistory() {
-        analytics.log(Events.SEARCH_HISTORY_CLEARED, "source" to "settings")
+        analytics.log(Events.SEARCH_HISTORY_CLEARED, Params.SOURCE to Sources.SETTINGS)
         prefs.clearRecentSearches()
         uiState.value = uiState.value.copy(message = "Search history cleared")
     }
 
     fun clearLibrary() {
         viewModelScope.launch {
-            analytics.log(Events.LIBRARY_CLEARED, "count" to uiState.value.libraryCount)
+            analytics.log(Events.LIBRARY_CLEARED, Params.COUNT to uiState.value.libraryCount)
             libraryRepository.clearAll()
             uiState.value = uiState.value.copy(message = "Library cleared")
         }
+    }
+
+    fun onLinkFailed() {
+        uiState.value = uiState.value.copy(message = LINK_FAILED_MESSAGE)
     }
 
     fun consumeMessage() {

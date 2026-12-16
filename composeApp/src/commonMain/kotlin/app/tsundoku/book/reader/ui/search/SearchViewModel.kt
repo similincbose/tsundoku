@@ -1,13 +1,16 @@
 package app.tsundoku.book.reader.ui.search
 
-import app.tsundoku.book.reader.analytics.Analytics
-import app.tsundoku.book.reader.analytics.Events
-import app.tsundoku.book.reader.analytics.NoAnalytics
-import app.tsundoku.book.reader.analytics.bookParams
-import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Results
+import app.tsundoku.book.reader.analytics.Sources
+import app.tsundoku.book.reader.analytics.bookParams
+import app.tsundoku.book.reader.analytics.log
 import com.skydoves.sandwich.ApiResponse
 import app.tsundoku.book.reader.data.local.preference.AppPreference
 import app.tsundoku.book.reader.data.models.BookError
@@ -113,7 +116,7 @@ class SearchViewModel(
     fun onFieldChanged(field: SearchField) {
         if (field == uiState.value.field) return
         searchTrigger = "field_changed"
-        analytics.log(Events.SEARCH_FIELD_CHANGED, "field" to field)
+        analytics.log(Events.SEARCH_FIELD_CHANGED, Params.FIELD to field)
         uiState.value = uiState.value.copy(field = field, titleFallback = null)
         scheduleSearch(debounce = false)
     }
@@ -129,14 +132,14 @@ class SearchViewModel(
 
     fun onRecentSearchClick(query: String) {
         searchTrigger = "recent"
-        analytics.log(Events.SEARCH_SUGGESTION_USED, "type" to "recent")
+        analytics.log(Events.SEARCH_SUGGESTION_USED, Params.TYPE to "recent")
         uiState.value = uiState.value.copy(query = query, field = SearchField.ALL)
         onSubmit()
     }
 
     fun onSubjectSuggestionClick(subject: String) {
         searchTrigger = "subject"
-        analytics.log(Events.SEARCH_SUGGESTION_USED, "type" to "subject", "subject" to subject)
+        analytics.log(Events.SEARCH_SUGGESTION_USED, Params.TYPE to "subject", Params.SUBJECT to subject)
         uiState.value = uiState.value.copy(query = subject, field = SearchField.ALL)
         scheduleSearch(debounce = false)
     }
@@ -146,10 +149,10 @@ class SearchViewModel(
         val state = uiState.value
         analytics.log(
             Events.BOOK_OPENED,
-            "source" to "search",
-            "position" to state.results.indexOfFirst { it.workKey == workKey } + 1,
-            "field" to state.field,
-            "in_library" to (workKey in state.libraryKeys),
+            Params.SOURCE to Sources.SEARCH,
+            Params.POSITION to state.results.indexOfFirst { it.workKey == workKey } + 1,
+            Params.FIELD to state.field,
+            Params.IN_LIBRARY to (workKey in state.libraryKeys),
             *bookParams(workKey)
         )
         prefs.addRecentSearch(uiState.value.query)
@@ -164,14 +167,15 @@ class SearchViewModel(
     fun onScanResult(result: ScanResult) {
         uiState.value = uiState.value.copy(isScanning = false)
         when (result) {
-            ScanResult.Cancelled -> analytics.log(Events.SCAN_FINISHED, "result" to "cancelled")
+            ScanResult.Cancelled -> analytics.log(Events.SCAN_FINISHED, Params.RESULT to Results.CANCELLED)
             is ScanResult.Unavailable -> {
-                analytics.log(Events.SCAN_FINISHED, "result" to "unavailable")
+                analytics.log(Events.SCAN_FINISHED, Params.RESULT to Results.UNAVAILABLE)
+                result.cause?.let { analytics.recordError(Sources.BARCODE, it) }
                 uiState.value = uiState.value.copy(scanMessage = result.message)
             }
             is ScanResult.Scanned -> {
                 val isbn = Isbn.fromBarcode(result.rawValue)
-                analytics.log(Events.SCAN_FINISHED, "result" to if (isbn == null) "not_an_isbn" else "isbn")
+                analytics.log(Events.SCAN_FINISHED, Params.RESULT to if (isbn == null) Results.NOT_AN_ISBN else Results.ISBN)
                 if (isbn == null) {
                     uiState.value = uiState.value.copy(
                         scanMessage = "That barcode isn't an ISBN. Try the one on the back cover that starts with 978."
@@ -202,6 +206,7 @@ class SearchViewModel(
      * still has its book under another edition: switch to searching by title.
      */
     fun searchByTitleInstead() {
+        analytics.log(Events.SEARCH_BY_TITLE_USED)
         searchJob?.cancel()
         loadedRequest = null
         val state = uiState.value
@@ -222,11 +227,12 @@ class SearchViewModel(
     }
 
     fun clearRecentSearches() {
-        analytics.log(Events.SEARCH_HISTORY_CLEARED, "source" to "search")
+        analytics.log(Events.SEARCH_HISTORY_CLEARED, Params.SOURCE to Sources.SEARCH)
         prefs.clearRecentSearches()
     }
 
     fun clearQuery() {
+        analytics.log(Events.SEARCH_CLEARED, Params.COUNT to uiState.value.results.size)
         searchJob?.cancel()
         loadedRequest = null
         uiState.value = SearchUiState(
@@ -237,8 +243,14 @@ class SearchViewModel(
     }
 
     fun retry() {
+        analytics.log(Events.RETRY_TAPPED, Params.SOURCE to Sources.SEARCH)
         loadedRequest = null
         scheduleSearch(debounce = false)
+    }
+
+    fun retryLoadMore() {
+        analytics.log(Events.RETRY_TAPPED, Params.SOURCE to Sources.SEARCH_MORE)
+        loadMore()
     }
 
     fun loadMore() {
@@ -251,7 +263,7 @@ class SearchViewModel(
             val nextPage = state.page + 1
             when (val response = bookRepository.search(request.first, request.second, nextPage)) {
                 is ApiResponse.Success -> {
-                    analytics.log(Events.SEARCH_MORE_LOADED, "page" to nextPage, "field" to request.second)
+                    analytics.log(Events.SEARCH_MORE_LOADED, Params.PAGE to nextPage, Params.FIELD to request.second)
                     val known = uiState.value.results.mapTo(HashSet()) { it.workKey }
                     uiState.value = uiState.value.copy(
                         results = uiState.value.results + response.data.books.filterNot { it.workKey in known },
@@ -262,6 +274,10 @@ class SearchViewModel(
                 }
 
                 is ApiResponse.Failure -> {
+                    analytics.log(
+                        Events.LOAD_FAILED,
+                        Params.SOURCE to Sources.SEARCH_MORE, Params.ERROR to ApiErrorMapper.map(response), Params.PAGE to nextPage
+                    )
                     uiState.value = uiState.value.copy(isLoadingMore = false, loadMoreFailed = true)
                 }
             }
@@ -313,8 +329,8 @@ class SearchViewModel(
                     val fallback = uiState.value.titleFallback
                     analytics.log(
                         Events.SEARCH_PERFORMED,
-                        "field" to state.field, "trigger" to searchTrigger, "length" to normalised.length,
-                        "count" to response.data.totalCount, "found" to books.isNotEmpty(), "isbn_by_title" to (fallback != null)
+                        Params.FIELD to state.field, Params.TRIGGER to searchTrigger, Params.LENGTH to normalised.length,
+                        Params.COUNT to response.data.totalCount, Params.FOUND to books.isNotEmpty(), Params.ISBN_BY_TITLE to (fallback != null)
                     )
                     uiState.value = uiState.value.copy(
                         results = books,
@@ -336,7 +352,7 @@ class SearchViewModel(
                     loadedRequest = null
                     openSingleMatch = false
                     val error = ApiErrorMapper.map(response)
-                    analytics.log(Events.LOAD_FAILED, "source" to "search", "error" to error)
+                    analytics.log(Events.LOAD_FAILED, Params.SOURCE to Sources.SEARCH, Params.ERROR to error)
                     uiState.value = uiState.value.copy(
                         results = emptyList(),
                         isLoading = false,

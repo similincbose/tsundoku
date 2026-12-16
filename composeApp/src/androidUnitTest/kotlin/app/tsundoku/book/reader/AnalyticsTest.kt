@@ -1,7 +1,34 @@
 package app.tsundoku.book.reader
 
+import java.io.IOException
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.cancelAndJoin
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.http.headersOf
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpHeaders
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.engine.mock.respondError
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.MockRequestHandler
+import com.skydoves.sandwich.ApiResponse
+import app.tsundoku.book.reader.ui.backup.logDriveError
+import app.tsundoku.book.reader.ui.backup.logDriveAccess
+import app.tsundoku.book.reader.ui.backup.DriveAccess
+import app.tsundoku.book.reader.di.retryingReads
+import app.tsundoku.book.reader.data.remote.apis.OpenLibraryApis
+import app.tsundoku.book.reader.data.remote.apis.OpenLibraryApis.SearchField
+import app.tsundoku.book.reader.analytics.networkReports
+import app.tsundoku.book.reader.analytics.Dialogs
+import app.tsundoku.book.reader.analytics.CrashKeys
+import app.tsundoku.book.reader.analytics.Actions
 import app.tsundoku.book.reader.analytics.Analytics
 import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.Params
+import app.tsundoku.book.reader.analytics.Results
+import app.tsundoku.book.reader.analytics.Sources
 import app.tsundoku.book.reader.analytics.UserProperties
 import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.data.backup.BackupRepository
@@ -63,7 +90,16 @@ class RecordingAnalytics : Analytics {
         userProperties[name] = value
     }
 
-    override fun recordError(error: Throwable) = Unit
+    val errors = mutableListOf<Pair<String, Throwable>>()
+    val crashKeys = mutableMapOf<String, String>()
+
+    override fun recordError(area: String, error: Throwable) {
+        errors += area to error
+    }
+
+    override fun setCrashKey(name: String, value: String) {
+        crashKeys[name] = value
+    }
 
     override fun setCollectionEnabled(enabled: Boolean) {
         this.enabled = enabled
@@ -103,18 +139,28 @@ class AnalyticsTest {
     }
 
     @Test
-    fun every_event_name_is_one_firebase_accepts_and_is_used_once() {
-        val names = Events::class.java.declaredFields.filter { it.type == String::class.java }.map { it.get(null) as String }
-        assertTrue(names.size > 50)
-        names.forEach { assertTrue(RecordingAnalytics.VALID_NAME.matches(it), it) }
-        assertEquals(names.size, names.toSet().size)
+    fun every_name_is_one_firebase_accepts_and_matches_its_constant() {
+        listOf(Events, Params, Sources, Results, Actions, Dialogs).forEach { names ->
+            val fields = names::class.java.declaredFields.filter { it.type == String::class.java }
+            assertTrue(fields.isNotEmpty())
+            fields.forEach { field ->
+                field.isAccessible = true
+                val name = field.get(null) as String
+                assertEquals(field.name.lowercase(), name)
+                assertTrue(RecordingAnalytics.VALID_NAME.matches(name), name)
+            }
+        }
     }
 
     @Test
     fun values_are_made_safe_before_they_are_sent() {
-        analytics.log("test", "flag" to true, "count" to 3, "stars" to 4.5, "shelf" to ReadingStatus.ON_HOLD, "none" to null, "long" to "x".repeat(300))
+        analytics.log(
+            "test",
+            Params.ENABLED to true, Params.COUNT to 3, Params.RATING to 4.5, Params.SHELF to ReadingStatus.ON_HOLD,
+            Params.PACE to null, Params.SUBJECT to "x".repeat(300)
+        )
         assertEquals(
-            mapOf("flag" to "yes", "count" to 3L, "stars" to 4.5, "shelf" to "on_hold", "long" to "x".repeat(100)),
+            mapOf("enabled" to "yes", "count" to 3L, "rating" to 4.5, "shelf" to "on_hold", "subject" to "x".repeat(100)),
             analytics.events.single().params
         )
     }
@@ -162,6 +208,7 @@ class AnalyticsTest {
         advanceUntilIdle()
 
         assertEquals("manual", analytics.named(Events.BOOK_VIEWED).single().params["book_source"])
+        assertEquals("manual", analytics.crashKeys[CrashKeys.BOOK])
         assertEquals("manual", analytics.named(Events.FAVORITE_CHANGED).single().params["book_source"])
         assertNothingSays("zzsecret")
         assertNothingSays(key)
@@ -180,6 +227,83 @@ class AnalyticsTest {
         assertEquals(8L, search["length"])
         assertEquals(3L, search["count"])
         assertEquals(2L, analytics.named(Events.BOOK_OPENED).single().params["position"])
+        assertNothingSays("zzsecret")
+    }
+
+    private fun reportingClient(answer: MockRequestHandler) = HttpClient(MockEngine(answer)) {
+        expectSuccess = false
+        install(ContentNegotiation) { json(FakeOpenLibrary.testJson) }
+        retryingReads()
+        networkReports(analytics)
+    }
+
+    @Test
+    fun a_failed_request_is_logged_once_without_what_was_searched() = runTest {
+        var requests = 0
+        val client = reportingClient {
+            requests++
+            respondError(HttpStatusCode.ServiceUnavailable)
+        }
+        BookRepository(OpenLibraryApis(client)).search("zzsecret", SearchField.ALL, page = 1)
+
+        assertEquals(2, requests)
+        val failed = analytics.named(Events.REQUEST_FAILED).single().params
+        assertEquals(listOf<Any?>("open_library", "search", "503"), listOf(failed["service"], failed["endpoint"], failed["status"]))
+        assertTrue(analytics.errors.isEmpty())
+        assertNothingSays("zzsecret")
+    }
+
+    @Test
+    fun an_answer_the_app_cannot_read_is_reported_as_a_bug() = runTest {
+        val client = reportingClient { respond("not json", headers = headersOf(HttpHeaders.ContentType, "application/json")) }
+        assertTrue(BookRepository(OpenLibraryApis(client)).search("zzsecret", SearchField.ALL, page = 1) is ApiResponse.Failure)
+
+        assertEquals("unknown", analytics.named(Events.REQUEST_FAILED).single().params["error"])
+        assertEquals(Sources.NETWORK, analytics.errors.single().first)
+        assertNothingSays("zzsecret")
+    }
+
+    @Test
+    fun being_offline_or_slow_is_counted_but_is_not_a_bug() = runTest {
+        BookRepository(OpenLibraryApis(reportingClient { throw IOException("Unable to resolve host zzsecret") })).search("zzsecret", SearchField.ALL, page = 1)
+        assertEquals("network", analytics.named(Events.REQUEST_FAILED).single().params["error"])
+
+        BookRepository(OpenLibraryApis(reportingClient { delay(60_000); respondOk() })).search("zzsecret", SearchField.ALL, page = 1)
+        assertEquals("slow", analytics.named(Events.REQUEST_FAILED).last().params["error"])
+        assertEquals(2, analytics.named(Events.REQUEST_FAILED).size)
+        assertTrue(analytics.errors.isEmpty())
+        assertNothingSays("zzsecret")
+    }
+
+    @Test
+    fun typing_on_is_not_a_failed_request() = runTest {
+        val apis = BookRepository(OpenLibraryApis(reportingClient { delay(5_000); respondOk() }))
+        val search = launch { apis.search("zzsecret", SearchField.ALL, page = 1) }
+        runCurrent()
+        search.cancelAndJoin()
+        assertTrue(analytics.events.isEmpty())
+    }
+
+    @Test
+    fun saved_data_that_cannot_be_read_is_reported() = runTest(dispatcher) {
+        val cache = PageCache(database, FakeOpenLibrary.testJson, dispatcher = dispatcher, analytics = analytics)
+        cache.putText("trending", "zzsecret")
+        assertEquals(null, cache.get("trending"))
+        assertEquals(Sources.PAGE_CACHE, analytics.named(Events.SAVED_DATA_UNREADABLE).single().params["source"])
+        assertEquals(Sources.PAGE_CACHE, analytics.errors.single().first)
+    }
+
+    @Test
+    fun a_drive_failure_says_why() {
+        analytics.logDriveAccess(Events.DRIVE_BACKUP, DriveAccess.Unavailable("Not set up", code = 10, cause = IllegalStateException()), Sources.DAILY)
+        analytics.logDriveError(Events.DRIVE_BACKUP, GoogleDriveApis.DriveException(403, "zzsecret"), Sources.DAILY)
+        analytics.logDriveError(Events.DRIVE_BACKUP, IOException("Unable to resolve host"), Sources.DAILY)
+
+        val logged = analytics.named(Events.DRIVE_BACKUP).map { it.params }
+        assertEquals(listOf<Any?>("sign_in_unavailable", "drive_error", "unreachable"), logged.map { it["result"] })
+        assertEquals("10", logged[0]["code"])
+        assertEquals("403", logged[1]["status"])
+        assertEquals(listOf(Sources.DRIVE_SIGN_IN, Sources.BACKUP), analytics.errors.map { it.first })
         assertNothingSays("zzsecret")
     }
 

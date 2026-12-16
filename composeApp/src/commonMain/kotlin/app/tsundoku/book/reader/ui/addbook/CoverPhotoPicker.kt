@@ -6,7 +6,7 @@ sealed interface CoverPhotoResult {
     /** A JPEG already scaled down to cover size, upright whatever way the photo was taken. */
     data class Picked(val jpeg: ByteArray) : CoverPhotoResult
     data object Cancelled : CoverPhotoResult
-    data class Failed(val message: String) : CoverPhotoResult
+    data class Failed(val message: String, val cause: Throwable? = null) : CoverPhotoResult
 }
 
 /** Longest side of a saved cover: sharp on the details page, about 100-200 KB. */

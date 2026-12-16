@@ -16,11 +16,19 @@ interface Analytics {
     /** [params] values are only String, Long or Double, all that Firebase accepts. */
     fun logEvent(name: String, params: Map<String, Any>)
 
-    /** A fact about the reader's set-up that every later event can be grouped by. */
+    /** A fact about the reader's set-up that every later event, and any crash report, can be grouped by. */
     fun setUserProperty(name: String, value: String?)
 
-    /** A problem the app recovered from, listed in Crashlytics as a non-fatal. */
-    fun recordError(error: Throwable)
+    /** A fact for crash reports alone, from [CrashKeys]. */
+    fun setCrashKey(name: String, value: String)
+
+    /**
+     * A problem the app recovered from, listed in Crashlytics as a non-fatal.
+     * [area] is from [Sources]. Only the error's type and stack are sent: a
+     * message can quote a web address with the reader's search in it, or a
+     * piece of their saved library.
+     */
+    fun recordError(area: String, error: Throwable)
 
     /** Turns usage events and crash reports on or off; Firebase remembers it across launches. */
     fun setCollectionEnabled(enabled: Boolean)
@@ -30,7 +38,8 @@ interface Analytics {
 object NoAnalytics : Analytics {
     override fun logEvent(name: String, params: Map<String, Any>) = Unit
     override fun setUserProperty(name: String, value: String?) = Unit
-    override fun recordError(error: Throwable) = Unit
+    override fun setCrashKey(name: String, value: String) = Unit
+    override fun recordError(area: String, error: Throwable) = Unit
     override fun setCollectionEnabled(enabled: Boolean) = Unit
 }
 
@@ -40,41 +49,47 @@ val LocalAnalytics = staticCompositionLocalOf<Analytics> { NoAnalytics }
 private const val MAX_VALUE_LENGTH = 100
 
 /**
- * Logs [name] (from [Events]) with [params], leaving out nulls.
+ * Logs [name] (from [Events]) with [params] (named in [Params]), leaving out nulls.
  *
  * Never pass anything the reader wrote: notes, tags, their own moods and
  * warnings, search text, or the title of a book they typed in. Log counts and
  * lengths instead; Firebase's terms forbid personal data, and free text can hold it.
  */
-fun Analytics.log(name: String, vararg params: Pair<String, Any?>) {
+fun Analytics.log(name: String, vararg params: Pair<Param, Any?>) {
     val safe = buildMap<String, Any> {
-        params.forEach { (key, value) ->
+        params.forEach { (param, value) ->
             when (value) {
                 null -> Unit
-                is Boolean -> put(key, if (value) "yes" else "no")
-                is Int -> put(key, value.toLong())
-                is Long, is Double -> put(key, value)
-                is Enum<*> -> put(key, value.name.lowercase())
-                else -> put(key, value.toString().take(MAX_VALUE_LENGTH))
+                is Boolean -> put(param.key, if (value) "yes" else "no")
+                is Int -> put(param.key, value.toLong())
+                is Long, is Double -> put(param.key, value)
+                is Enum<*> -> put(param.key, value.name.lowercase())
+                else -> put(param.key, value.toString().take(MAX_VALUE_LENGTH))
             }
         }
     }
     logEvent(name, safe)
 }
 
+/** Something the app saved earlier, at [area], couldn't be read back. */
+fun Analytics.unreadable(area: String, error: Throwable) {
+    log(Events.SAVED_DATA_UNREADABLE, Params.SOURCE to area)
+    recordError(area, error)
+}
+
 /** Which book an event is about. A book the reader typed in is only ever "manual". */
-fun bookParams(workKey: String, title: String? = null): Array<Pair<String, Any?>> =
+fun bookParams(workKey: String, title: String? = null): Array<Pair<Param, Any?>> =
     if (workKey.isManualKey) {
-        arrayOf("book_source" to "manual")
+        arrayOf(Params.BOOK_SOURCE to Sources.MANUAL)
     } else {
         arrayOf(
-            "book_source" to if (workKey.isGoogleBooksKey) "google_books" else "open_library",
-            "book_id" to workKey,
-            "book_title" to title
+            Params.BOOK_SOURCE to if (workKey.isGoogleBooksKey) Sources.GOOGLE_BOOKS else Sources.OPEN_LIBRARY,
+            Params.BOOK_ID to workKey,
+            Params.BOOK_TITLE to title
         )
     }
 
-fun Book.eventParams(): Array<Pair<String, Any?>> = bookParams(workKey, title)
+fun Book.eventParams(): Array<Pair<Param, Any?>> = bookParams(workKey, title)
 
 /** [onBookClick], logging that a book was opened from the list called [source]. */
 @Composable
@@ -82,7 +97,7 @@ fun trackedBookClick(source: String, onBookClick: (String) -> Unit): (String) ->
     val analytics = LocalAnalytics.current
     return remember(analytics, source, onBookClick) {
         { workKey ->
-            analytics.log(Events.BOOK_OPENED, "source" to source, *bookParams(workKey))
+            analytics.log(Events.BOOK_OPENED, Params.SOURCE to source, *bookParams(workKey))
             onBookClick(workKey)
         }
     }

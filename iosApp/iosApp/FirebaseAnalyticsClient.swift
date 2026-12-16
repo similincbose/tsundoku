@@ -14,7 +14,6 @@ final class FirebaseAnalyticsClient: ComposeApp.Analytics {
         let build = "release"
         #endif
         setUserProperty(name: "build", value: build)
-        Crashlytics.crashlytics().setCustomValue(build, forKey: "build")
     }
 
     func logEvent(name: String, params: [String: Any]) {
@@ -23,11 +22,17 @@ final class FirebaseAnalyticsClient: ComposeApp.Analytics {
 
     func setUserProperty(name: String, value: String?) {
         FirebaseAnalytics.Analytics.setUserProperty(value, forName: name)
+        Crashlytics.crashlytics().setCustomValue(value ?? "", forKey: name)
     }
 
-    func recordError(error: KotlinThrowable) {
+    func setCrashKey(name: String, value: String) {
+        Crashlytics.crashlytics().setCustomValue(value, forKey: name)
+    }
+
+    /// The error's message stays on the phone: it can quote the reader's own words.
+    func recordError(area: String, error: KotlinThrowable) {
         let name = String(describing: type(of: error))
-        let model = ExceptionModel(name: name, reason: error.message ?? "")
+        let model = ExceptionModel(name: name, reason: area)
         let stack = error.getStackTrace()
         model.stackTrace = (0..<stack.size).compactMap { index in
             stack.get(index: index).map { StackFrame(symbol: $0 as String, file: "", line: 0) }
