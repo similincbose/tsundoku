@@ -41,6 +41,20 @@ class GoogleBooksApis(private val client: HttpClient, private val apiKey: String
         parameter("key", apiKey)
     }
 
+    /**
+     * Volumes matching [query] with their ebook price. No country is sent, so
+     * Google prices them for wherever the request comes from. Not narrowed with
+     * filter=paid-ebooks: that drops real matches and returns unrelated books.
+     */
+    suspend fun searchForSale(query: String): ApiResponse<GoogleVolumesResponse> = client.getApiResponse {
+        url("$BASE_URL/volumes")
+        parameter("q", query)
+        parameter("maxResults", 20)
+        parameter("printType", "books")
+        parameter("fields", "items(id,volumeInfo(title,authors,language),saleInfo(country,saleability,retailPrice(amount,currencyCode)))")
+        parameter("key", apiKey)
+    }
+
     /** One volume in full: the only place Google reliably gives its page count. */
     suspend fun getVolume(
         id: String,

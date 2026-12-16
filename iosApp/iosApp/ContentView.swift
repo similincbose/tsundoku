@@ -5,16 +5,20 @@ import ComposeApp
 /// Hosts the shared Compose UI. Compose draws its own insets, so the
 /// controller is given the full screen.
 struct ComposeView: UIViewControllerRepresentable {
+    let analytics: FirebaseAnalyticsClient
+
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        MainViewControllerKt.MainViewController(analytics: analytics)
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
 struct ContentView: View {
+    let analytics: FirebaseAnalyticsClient
+
     var body: some View {
-        ComposeView()
+        ComposeView(analytics: analytics)
             .ignoresSafeArea(.all)
     }
 }

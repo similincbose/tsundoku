@@ -16,6 +16,8 @@ your library lives on the device.
   little, or the search is in a non-Latin script such as Malayalam, Google Books results are added
 - Add a book by hand when no catalogue has it, edit it later, and give it your own cover photo
 - Choose your edition, so the cover, ISBN and page count match your copy
+- "Buy this book" links on every book page: Google Play with the ebook price when it is sold in your
+  country, otherwise a search; plus your local Amazon, and Flipkart (India) or Bookshop.org (US, UK)
 - "More like this" from a book's genre, and full-screen covers
 - Series labels ("Dune #1") where Open Library's editions agree on one
 - Import a Goodreads or StoryGraph export: books are matched on Open Library, reviewed, then
@@ -32,6 +34,7 @@ your library lives on the device.
   photos you picked travel inside the backup
 - AI suggestions, when the proxy is set up: "For you" books on the Reading tab, and suggested
   moods and pace for a book. See [server](server/README.md)
+- Usage analytics and crash reports through Firebase, which readers can turn off in Settings → Privacy
 - Local-first: the library, progress, history and statistics all work offline
 
 ## What Open Library does and does not provide
@@ -52,6 +55,7 @@ your library lives on the device.
 | ISBN not on Open Library | Google Books `GET /books/v1/volumes?q=isbn:{isbn}` names the book, then Open Library is searched by title |
 | Books Open Library lacks | Google Books `GET /books/v1/volumes?q=…&printType=books`, on the first page of a search that found fewer than 5 books or used a non-Latin script; opened with `/volumes/{id}`. Covers from `books.google.com/books/content?id=…&fife=w{width}`, only when Google lists one |
 | Missing page count or description | Google Books, by the edition's ISBN (`/volumes?q=isbn:` then `/volumes/{id}`); a description may also match by title and author. Shown with a "from Google Books" credit |
+| Ebook price and store country | Google Books `GET /books/v1/volumes?q=intitle:… inauthor:…` with `saleInfo`; only an exact title by the same author counts |
 
 There is no recommendation, rating or "popular" endpoint, so the app does not show any. The
 subject list on Discover is chosen by the app; the books in each subject come live from the API.
@@ -113,6 +117,9 @@ RECOMMEND_PROXY_TOKEN=the-proxy-app-token
   ISBN that Open Library doesn't know just offers a search by title.
 - **AI proxy:** deploy [server](server/README.md). The OpenRouter key
   stays on that server.
+- **Firebase** (Analytics and Crashlytics): unlike the keys above, the build needs its two config files,
+  `composeApp/google-services.json` and `iosApp/iosApp/GoogleService-Info.plist`, from the Firebase
+  console. iOS gets the SDK through Swift Package Manager, which Xcode fetches on first open.
 - **Google Drive backup:** needs no key, only an Android OAuth client in the same Google Cloud
   project:
   1. Turn on the **Google Drive API**.
@@ -122,6 +129,18 @@ RECOMMEND_PROXY_TOKEN=the-proxy-app-token
      SHA-1 of each signing key you install with (debug and release).
 
   Until those steps are done, Back up now says that Google sign-in isn't set up (code 10).
+
+## Analytics
+
+`analytics/Events.kt` lists every event. To watch them arrive live in Firebase's DebugView:
+
+```bash
+adb shell setprop debug.firebase.analytics.app app.tsundoku.book.reader
+```
+
+Ordinary reports take up to a day. A parameter (`source`, `shelf`, `rating`, `book_title`...) shows in
+them only after it's registered under Analytics → Custom definitions. Events carry the user property
+`build`, so `debug` and `benchmark` installs can be filtered out.
 
 ## Building
 

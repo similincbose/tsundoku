@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.editions
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.bookParams
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,7 +23,8 @@ class EditionsViewModel(
     private val bookRepository: BookRepository,
     private val libraryRepository: LibraryRepository,
     /** Open Library's code for the reader's language, e.g. "eng"; the list opens filtered to it. */
-    private val preferredLanguage: String? = Edition.openLibraryLanguage(Locale.current.language)
+    private val preferredLanguage: String? = Edition.openLibraryLanguage(Locale.current.language),
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     companion object {
@@ -85,17 +91,24 @@ class EditionsViewModel(
                 }
 
                 is ApiResponse.Failure -> {
-                    uiState.value = uiState.value.copy(isLoading = false, error = ApiErrorMapper.map(response))
+                    val error = ApiErrorMapper.map(response)
+                    analytics.log(Events.LOAD_FAILED, "source" to "editions", "error" to error)
+                    uiState.value = uiState.value.copy(isLoading = false, error = error)
                 }
             }
         }
     }
 
     fun onLanguageSelected(code: String?) {
+        analytics.log(Events.EDITION_LANGUAGE_SELECTED, "language" to (code ?: "all"))
         uiState.value = uiState.value.copy(languageFilter = code)
     }
 
     fun choose(edition: Edition) {
+        analytics.log(
+            Events.EDITION_CHOSEN,
+            "edition_id" to edition.key, "language" to edition.languageCode, "format" to edition.format?.lowercase(), *bookParams(workKey)
+        )
         viewModelScope.launch {
             libraryRepository.chooseEdition(workKey, edition)
             uiState.value = uiState.value.copy(chosenKey = edition.key, isDone = true)

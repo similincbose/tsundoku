@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader.ui.search
 
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -111,10 +112,11 @@ fun SearchScreen(
             viewModel.consumeScanMessage()
         }
     }
+    val openScanned = trackedBookClick("scan", onBookClick)
     LaunchedEffect(state.openWorkKey) {
         state.openWorkKey?.let {
             viewModel.consumeOpenWorkKey()
-            onBookClick(it)
+            openScanned(it)
         }
     }
     BarcodeScannerHost(active = state.isScanning, onResult = viewModel::onScanResult)
@@ -231,7 +233,7 @@ fun SearchScreen(
                             coverUrl = book.coverUrl,
                             meta = book.firstPublishYear?.let { "First published $it" },
                             onClick = {
-                                viewModel.onResultOpened()
+                                viewModel.onResultOpened(book.workKey)
                                 onBookClick(book.workKey)
                             },
                             trailing = {

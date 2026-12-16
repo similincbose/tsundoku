@@ -32,6 +32,9 @@ object BookTrackerRoutes {
     const val ADD_BOOK = "addbook?title={title}&isbn={isbn}"
     const val EDIT_BOOK = "editbook/{workKey}"
 
+    /** The name analytics knows a route by: "book/{workKey}" is "book", "library?filter=…" is "library". */
+    fun screenName(route: String): String = route.substringBefore('?').substringBefore('/')
+
     fun library(filter: LibraryFilter = LibraryFilter.All) =
         if (filter == LibraryFilter.All) "library" else "library?filter=${filter.key}"
     fun bookDetails(workKey: String) = "book/$workKey"

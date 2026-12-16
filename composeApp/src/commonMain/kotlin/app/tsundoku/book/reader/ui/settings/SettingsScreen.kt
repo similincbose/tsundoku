@@ -1,5 +1,8 @@
 package app.tsundoku.book.reader.ui.settings
 
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.foundation.clickable
@@ -64,6 +67,7 @@ fun SettingsScreen(
 ) {
     val state by viewModel.uiState
     val uriHandler = LocalUriHandler.current
+    val analytics = LocalAnalytics.current
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmClear by remember { mutableStateOf(false) }
     val saveFile = rememberTextFileSaver(viewModel::onExportResult)
@@ -187,14 +191,29 @@ fun SettingsScreen(
             }
 
             Section(title = "Privacy") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Share usage data", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = "Helps improve Tsundoku with how you use it, and reports when it crashes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = state.shareUsageData, onCheckedChange = viewModel::setShareUsageData)
+                }
                 Body(
                     "Your library, progress, ratings and notes are stored on this device. There is no account. " +
                         "If you back up to Google Drive, the backup goes to your own Drive. " +
                         "AI suggestions, when on, send the titles, authors, shelves, ratings, moods, pace and tags of your " +
                         "books (never notes or dates) to the Tsundoku server, which asks an AI model through OpenRouter. " +
+                        "Usage data, when on, goes to Google Firebase with an ID for this installation, not your name: " +
+                        "the screens you open, the books you view, and what you do with them, such as shelves, ratings, moods, " +
+                        "pace and progress. It never includes your notes, tags, your own moods and warnings, what you search for, " +
+                        "or the titles of books you typed in. Crash reports go there too. " +
                         "Searches and book lookups are sent to Open Library to fetch results. " +
-                        "When an ISBN you scan or search for isn't on Open Library, that ISBN alone is sent to Google Books " +
-                        "to find the book's title. On Android, barcodes are read by Google's scanner in Google Play services."
+                        "Google Books is sent some searches, ISBNs, and the titles and authors of books you open, to fill in " +
+                        "missing details and find ebook prices. On Android, barcodes are read by Google's scanner in Google Play services."
                 )
             }
 
@@ -204,8 +223,14 @@ fun SettingsScreen(
                     "Book data and covers come from Open Library, an open, editable catalogue run by the Internet " +
                         "Archive. Information can be incomplete or vary between editions."
                 )
-                LinkRow(label = "Open Library", onClick = { uriHandler.openUri(OPEN_LIBRARY_URL) })
-                LinkRow(label = "Open Library API", onClick = { uriHandler.openUri(OPEN_LIBRARY_API_URL) })
+                LinkRow(label = "Open Library", onClick = {
+                    analytics.log(Events.LINK_OPENED, "link" to "open_library")
+                    uriHandler.openUri(OPEN_LIBRARY_URL)
+                })
+                LinkRow(label = "Open Library API", onClick = {
+                    analytics.log(Events.LINK_OPENED, "link" to "open_library_api")
+                    uriHandler.openUri(OPEN_LIBRARY_API_URL)
+                })
             }
         }
     }

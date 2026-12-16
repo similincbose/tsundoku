@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.bookdetails
 
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.eventParams
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -46,6 +51,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAddCheck
 import androidx.compose.material.icons.filled.Favorite
@@ -97,8 +103,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,6 +120,9 @@ import app.tsundoku.book.reader.data.models.Mood
 import app.tsundoku.book.reader.data.models.Pace
 import app.tsundoku.book.reader.data.models.ReadingStatus
 import app.tsundoku.book.reader.data.models.SeriesLabel
+import app.tsundoku.book.reader.data.models.StoreInfo
+import app.tsundoku.book.reader.data.models.StoreLink
+import app.tsundoku.book.reader.data.models.StoreLinks
 import app.tsundoku.book.reader.data.models.isGoogleBooksKey
 import app.tsundoku.book.reader.data.models.isManualKey
 import app.tsundoku.book.reader.data.models.isOpenLibraryKey
@@ -220,7 +231,9 @@ fun BookDetailsScreen(
                 similarGenre = state.similarGenre,
                 similarBooks = state.similarBooks,
                 series = state.series,
-                onBookClick = onBookClick,
+                storeInfo = state.storeInfo,
+                onBuyLinkClick = viewModel::onBuyLinkOpened,
+                onBookClick = trackedBookClick("more_like_this", onBookClick),
                 onEditBook = { onEditBook(book.workKey) }
             )
 
@@ -367,10 +380,13 @@ private fun BookDetailsContent(
     similarGenre: String?,
     similarBooks: List<BookSummary>,
     series: SeriesLabel?,
+    storeInfo: StoreInfo?,
+    onBuyLinkClick: (StoreLink) -> Unit,
     onBookClick: (String) -> Unit,
     onEditBook: () -> Unit
 ) {
     var openSheet by remember { mutableStateOf<CopySheet?>(null) }
+    val analytics = LocalAnalytics.current
 
     LazyColumn(
         state = listState,
@@ -423,13 +439,24 @@ private fun BookDetailsContent(
                 )
             }
             item(key = "your-copy", contentType = "your-copy") {
-                YourCopy(entry = entry, canChooseEdition = copy.onChooseEdition != null, onOpen = { openSheet = it })
+                YourCopy(entry = entry, canChooseEdition = copy.onChooseEdition != null, onOpen = {
+                    analytics.log(Events.COPY_SHEET_OPENED, "sheet" to it)
+                    openSheet = it
+                })
             }
         }
 
         book.description?.let { description ->
-            item(key = "description", contentType = "description") { Description(text = description, source = book.descriptionSource) }
+            item(key = "description", contentType = "description") { 
+                Description(
+                    text = description,
+                    source = book.descriptionSource,
+                    onExpand = { analytics.log(Events.DESCRIPTION_EXPANDED, *book.eventParams()) }
+                )
+            }
         }
+
+        item(key = "buy", contentType = "buy") { BuyLinks(book = book, storeInfo = storeInfo, onLinkClick = onBuyLinkClick) }
 
         // Only a book the reader typed in is theirs to correct, and only once it's saved
         item(key = "metadata", contentType = "metadata") { Metadata(book = book, onEdit = onEditBook.takeIf { book.workKey.isManualKey && entry != null }) }
@@ -554,6 +581,7 @@ private fun Hero(book: Book, series: SeriesLabel?, entry: LibraryEntry?, onChoos
         horizontalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         var showCover by remember { mutableStateOf(false) }
+        val analytics = LocalAnalytics.current
         val hasCover = CoverUrls.of(book.coverId, book.isbn, CoverUrls.Size.LARGE, book.coverUrl) != null
         BookCover(
             title = book.title,
@@ -564,7 +592,10 @@ private fun Hero(book: Book, series: SeriesLabel?, entry: LibraryEntry?, onChoos
             elevation = 6.dp,
             modifier = Modifier
                 .width(HERO_COVER_WIDTH)
-                .then(if (hasCover) Modifier.clickable(onClickLabel = "Enlarge cover") { showCover = true } else Modifier)
+                .then(if (hasCover) Modifier.clickable(onClickLabel = "Enlarge cover") {
+                    analytics.log(Events.COVER_ENLARGED, *book.eventParams())
+                    showCover = true
+                } else Modifier)
         )
         if (showCover) {
             CoverViewer(title = book.title, coverId = book.coverId, isbn = book.isbn, coverUrl = book.coverUrl, onDismiss = { showCover = false })
@@ -1088,7 +1119,7 @@ private fun EditionSheet(entry: LibraryEntry, onChoose: (() -> Unit)?, onSetForm
 }
 
 @Composable
-private fun Description(text: String, source: DataSource) {
+private fun Description(text: String, source: DataSource, onExpand: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var isOverflowing by remember { mutableStateOf(false) }
 
@@ -1102,7 +1133,13 @@ private fun Description(text: String, source: DataSource) {
             onTextLayout = { if (!expanded) isOverflowing = it.hasVisualOverflow }
         )
         if (isOverflowing || expanded) {
-            TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+            TextButton(
+                onClick = {
+                    if (!expanded) onExpand()
+                    expanded = !expanded
+                },
+                contentPadding = PaddingValues(0.dp)
+            ) {
                 Text(if (expanded) "Show less" else "Read more")
             }
         }
@@ -1114,6 +1151,47 @@ private fun Description(text: String, source: DataSource) {
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(top = if (isOverflowing || expanded) 0.dp else Spacing.xs)
             )
+        }
+    }
+}
+
+/** Shops that may have the book. Google's answer adds an ebook price and corrects the country. */
+@Composable
+private fun BuyLinks(book: Book, storeInfo: StoreInfo?, onLinkClick: (StoreLink) -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val country = storeInfo?.country ?: Locale.current.region
+    val links = remember(book, storeInfo, country) { StoreLinks.of(book, country, storeInfo?.ebook) }
+    Column(modifier = Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.lg)) {
+        SectionHeading("Buy this book")
+        links.forEach { link ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClickLabel = "Open ${link.store}") {
+                        onLinkClick(link)
+                        uriHandler.openUri(link.url)
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = link.store,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = link.detail,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(start = Spacing.xs).size(18.dp)
+                )
+            }
         }
     }
 }

@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.addbook
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,7 +34,8 @@ class AddBookViewModel(
     private val libraryRepository: LibraryRepository,
     private val coverStorage: CoverStorage = DeviceCoverStorage,
     private val clock: Clock = Clock.System,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     data class Prefill(val title: String = "", val isbn: String = "", val editKey: String? = null)
@@ -112,6 +117,12 @@ class AddBookViewModel(
     }
 
     fun onCoverPicked(result: CoverPhotoResult) {
+        val outcome = when (result) {
+            is CoverPhotoResult.Picked -> "picked"
+            is CoverPhotoResult.Failed -> "failed"
+            CoverPhotoResult.Cancelled -> "cancelled"
+        }
+        analytics.log(Events.COVER_PHOTO_PICKED, "result" to outcome)
         uiState.value = when (result) {
             is CoverPhotoResult.Picked -> uiState.value.copy(newCover = result.jpeg, coverError = null)
             is CoverPhotoResult.Failed -> uiState.value.copy(coverError = result.message)
@@ -121,6 +132,7 @@ class AddBookViewModel(
 
     /** Drops the picked photo, or the saved one when none is picked; the change is kept only on save. */
     fun removeCover() {
+        analytics.log(Events.COVER_PHOTO_REMOVED)
         val state = uiState.value
         uiState.value = if (state.newCover != null) state.copy(newCover = null) else state.copy(coverUrl = null)
     }
@@ -129,6 +141,10 @@ class AddBookViewModel(
         val state = uiState.value
         if (state.isSaving || state.isLoading) return
         if (!state.isValid) {
+            val fields = listOfNotNull(
+                state.titleError?.let { "title" }, state.pageError?.let { "pages" }, state.yearError?.let { "year" }, state.isbnError?.let { "isbn" }
+            )
+            analytics.log(Events.MANUAL_BOOK_REJECTED, "fields" to fields.joinToString(","))
             uiState.value = state.copy(triedToSave = true)
             return
         }
@@ -142,6 +158,17 @@ class AddBookViewModel(
             }
             val previous = state.editKey?.let { libraryRepository.getCachedBook(it)?.coverUrl }
             if (state.editKey != null) libraryRepository.updateDetails(book) else libraryRepository.add(book, state.status)
+            val isNew = state.editKey == null
+            if (isNew) analytics.log(Events.BOOK_ADDED, "shelf" to state.status, "source" to "typed_in", "book_source" to "manual")
+            analytics.log(
+                Events.MANUAL_BOOK_SAVED,
+                "is_new" to isNew,
+                "has_cover" to (book.coverUrl != null),
+                "has_author" to book.authors.isNotEmpty(),
+                "has_pages" to (book.pageCount != null),
+                "has_isbn" to (book.isbn != null),
+                "has_description" to (book.description != null)
+            )
             // A replaced or removed photo is no longer anyone's cover
             if (previous != null && previous != book.coverUrl) withContext(ioDispatcher) { coverStorage.delete(previous) }
             uiState.value = uiState.value.copy(isSaving = false, savedKey = book.workKey)

@@ -9,11 +9,13 @@ import app.tsundoku.book.reader.data.models.BookPage
 import app.tsundoku.book.reader.data.models.BookSummary
 import app.tsundoku.book.reader.data.models.DataSource
 import app.tsundoku.book.reader.data.models.Edition
+import app.tsundoku.book.reader.data.models.EbookOffer
 import app.tsundoku.book.reader.data.models.GOOGLE_KEY_PREFIX
 import app.tsundoku.book.reader.data.models.isGoogleBooksKey
 import app.tsundoku.book.reader.data.models.isOpenLibraryKey
 import app.tsundoku.book.reader.data.models.toGoogleVolumeId
 import app.tsundoku.book.reader.data.models.SeriesLabel
+import app.tsundoku.book.reader.data.models.StoreInfo
 import app.tsundoku.book.reader.data.models.TitleHint
 import app.tsundoku.book.reader.data.models.toEdition
 import app.tsundoku.book.reader.data.models.toBareKey
@@ -22,6 +24,7 @@ import app.tsundoku.book.reader.data.models.toSummary
 import app.tsundoku.book.reader.data.remote.apis.GoogleBooksApis
 import app.tsundoku.book.reader.data.remote.apis.OpenLibraryApis
 import app.tsundoku.book.reader.data.remote.apis.OpenLibraryApis.SearchField
+import app.tsundoku.book.reader.data.remote.response.GoogleVolume
 import app.tsundoku.book.reader.data.remote.response.WorkResponse
 import app.tsundoku.book.reader.utils.htmlToPlainText
 import kotlinx.coroutines.sync.Mutex
@@ -278,13 +281,55 @@ class BookRepository(
     }
 
     private suspend fun descriptionByTitle(google: GoogleBooksApis, book: Book): String? {
-        val query = buildString {
-            append("intitle:\"${book.title}\"")
-            book.authors.firstOrNull()?.let { append(" inauthor:\"$it\"") }
-        }
-        return (google.search(query, fields = "items(volumeInfo(description))") as? ApiResponse.Success)
+        return (google.search(titleAndAuthorQuery(book), fields = "items(volumeInfo(description))") as? ApiResponse.Success)
             ?.data?.items?.firstOrNull()?.volumeInfo?.description
             ?.htmlToPlainText()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun titleAndAuthorQuery(book: Book): String = buildString {
+        append("intitle:\"${book.title.replace("\"", "")}\"")
+        book.authors.firstOrNull()?.let { append(" inauthor:\"${it.replace("\"", "")}\"") }
+    }
+
+    /**
+     * Whether Google Play sells [book] where the reader is. Google's results
+     * include sequels, workbooks and translations, so only the same title by
+     * the same author counts; [preferredLanguage] ("en") settles which of
+     * several. Null when Google can't be asked.
+     */
+    suspend fun getStoreInfo(book: Book, preferredLanguage: String? = null): StoreInfo? {
+        val google = googleBooks?.takeIf { it.isEnabled } ?: return null
+        val cacheKey = "store:${book.workKey}:${book.title}:${book.authorLine}"
+        cached<StoreInfo>(cacheKey)?.let { return it }
+        val volumes = (google.searchForSale(titleAndAuthorQuery(book)) as? ApiResponse.Success)?.data?.items ?: return null
+
+        val offers = volumes.filter { it.isSameBook(book) }.mapNotNull { volume ->
+            volume.toOffer()?.let { volume.volumeInfo?.language to it }
+        }
+        val offer = offers.firstOrNull { (language, _) -> language == preferredLanguage } ?: offers.firstOrNull()
+        val info = StoreInfo(country = volumes.firstNotNullOfOrNull { it.saleInfo?.country }, ebook = offer?.second)
+        store(cacheKey, info)
+        return info
+    }
+
+    private fun GoogleVolume.toOffer(): EbookOffer? {
+        val volumeId = id ?: return null
+        val amount = saleInfo?.retailPrice?.amount
+        val currency = saleInfo?.retailPrice?.currencyCode
+        return when {
+            saleInfo?.saleability == "FREE" -> EbookOffer(volumeId, price = null)
+            saleInfo?.saleability == "FOR_SALE" && amount != null && currency != null ->
+                EbookOffer(volumeId, EbookOffer.Price(amount, currency))
+            else -> null
+        }
+    }
+
+    /** Authors match on surname, since "J. K. Rowling" and "Joanne Rowling" are both in use. */
+    private fun GoogleVolume.isSameBook(book: Book): Boolean {
+        val title = book.title.exactKey()
+        if (title.isEmpty() || volumeInfo?.title?.exactKey() != title) return false
+        val surnames = book.authors.map { it.surnameKey() }.filter { it.isNotEmpty() }
+        return volumeInfo.authors.orEmpty().any { it.surnameKey() in surnames }
     }
 
     /**
@@ -396,6 +441,13 @@ class BookRepository(
 
 /** Letters and digits only, lowercased: "The  Goat-Days" and "the goat days" match. */
 private fun String.matchKey(): String = lowercase().filter { it.isLetterOrDigit() }
+
+/** Like [matchKey] but keeps vowel signs, which tell many Malayalam and Hindi words apart. */
+private fun String.exactKey(): String = lowercase().filter {
+    it.isLetterOrDigit() || it.category == CharCategory.NON_SPACING_MARK || it.category == CharCategory.COMBINING_SPACING_MARK
+}
+
+private fun String.surnameKey(): String = trim().substringAfterLast(' ').exactKey()
 
 /** True for Malayalam, Devanagari and other non-Latin scripts, where Open Library is thin. */
 private fun String.hasNonLatinLetters(): Boolean = any { it.isLetter() && it.code > 0x024F }

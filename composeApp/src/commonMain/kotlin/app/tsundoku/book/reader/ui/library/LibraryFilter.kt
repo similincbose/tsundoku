@@ -9,6 +9,9 @@ sealed interface LibraryFilter {
     val label: String
     fun matches(entry: LibraryEntry): Boolean
 
+    /** For analytics, which must not see the names readers give their tags. */
+    val eventName: String get() = if (this is Tag) "tag" else key.lowercase()
+
     data object All : LibraryFilter {
         override val key = "ALL"
         override val label = "All Books"

@@ -57,7 +57,7 @@ Use `isOpenLibraryKey` / `isGoogleBooksKey` / `isManualKey` to gate anything Ope
 
 ### Remote data (`BookRepository`)
 
-Open Library is primary. Search also asks Google Books (`searchGoogle`) on page 1 when Open Library returns fewer than 5 books or the query has non-Latin letters (Malayalam etc.); Google results are appended, deduplicated by ISBN and normalised title. `fillGaps` fills a missing page count/description from Google afterwards and records the credit in `DataSource` (`isCredited` decides whether the UI shows "from Google Books"). Responses are cached in memory for 10 minutes; trending and subject listings are also saved on device via `PageCache` and served stale when offline.
+Open Library is primary. Search also asks Google Books (`searchGoogle`) on page 1 when Open Library returns fewer than 5 books or the query has non-Latin letters (Malayalam etc.); Google results are appended, deduplicated by ISBN and normalised title. `fillGaps` fills a missing page count/description from Google afterwards and records the credit in `DataSource` (`isCredited` decides whether the UI shows "from Google Books"). `getStoreInfo` asks Google for the ebook price behind the page's "Buy this book" links; `StoreLinks` builds those, and every shop but Google Play is a title-and-author search (no availability check). Responses are cached in memory for 10 minutes; trending and subject listings are also saved on device via `PageCache` and served stale when offline.
 
 ### Local data (`LibraryRepository`, SQLDelight)
 
@@ -79,6 +79,14 @@ Picked photos are JPEGs in app storage (`CoverFiles`, expect/actual; Android nee
 ### Secrets and build config
 
 `local.properties` (git-ignored) supplies `GOOGLE_BOOKS_API_KEY`, `RECOMMEND_PROXY_URL` and `RECOMMEND_PROXY_TOKEN`. The `generateApiKeys` task in `composeApp/build.gradle.kts` writes them into a generated `ApiKeys` object under `build/generated/apiKeys`; every one is optional and its feature turns off when blank. The OpenRouter key exists only in the server's `.env`.
+
+### Analytics and crash reports
+
+`Analytics` (`analytics/`) is the one interface to Firebase: `FirebaseAnalyticsClient` in Kotlin on Android and in Swift on iOS, passed into `MainViewController`. ViewModels take it as a last constructor parameter defaulting to `NoAnalytics`; those registered by hand in `ViewModelModule` must be given `get()`, or they silently track nothing. Composables use `LocalAnalytics`, and lists wrap their click in `trackedBookClick(source, …)`.
+
+- A new choice the reader can make gets an event in `Events`, logged with `analytics.log(…)`. Reuse parameter names (Firebase reports on 50 at most).
+- Never log what the reader wrote: notes, tags, their own moods and warnings, search text, hand-added titles. Log counts and lengths, and use `bookParams`/`eventParams()` for books, which already hide manual ones. `AnalyticsTest` checks for leaks.
+- What's collected is described to readers in Settings → Privacy; keep that text true.
 
 ## Threading
 

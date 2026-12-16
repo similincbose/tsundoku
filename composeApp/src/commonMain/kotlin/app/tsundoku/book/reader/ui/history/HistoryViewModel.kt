@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.history
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.bookParams
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,7 +17,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 class HistoryViewModel(
-    private val libraryRepository: LibraryRepository
+    private val libraryRepository: LibraryRepository,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     /** One finished read, with the book as it is in the library now (rating, notes). */
@@ -40,10 +46,15 @@ class HistoryViewModel(
     }
 
     fun setRating(workKey: String, rating: Double?) {
+        analytics.log(
+            if (rating == null) Events.RATING_CLEARED else Events.RATING_SET,
+            "rating" to rating, "source" to "history", *bookParams(workKey)
+        )
         viewModelScope.launch { libraryRepository.setRating(workKey, rating) }
     }
 
     fun saveNotes(workKey: String, notes: String) {
+        analytics.log(Events.NOTES_SAVED, "length" to notes.trim().length, "source" to "history", *bookParams(workKey))
         viewModelScope.launch { libraryRepository.setNotes(workKey, notes) }
     }
 }

@@ -14,6 +14,7 @@ class AppPreference(private val settings: Settings) {
         const val LIBRARY_SORT = "LIBRARY_SORT"
         const val LOG_NOTE_WITH_PROGRESS = "LOG_NOTE_WITH_PROGRESS"
         const val RECENT_SEARCHES = "RECENT_SEARCHES"
+        const val SHARE_USAGE_DATA = "SHARE_USAGE_DATA"
         const val DRIVE_AUTO_BACKUP = "DRIVE_AUTO_BACKUP"
         const val DRIVE_LAST_BACKUP = "DRIVE_LAST_BACKUP"
 
@@ -98,6 +99,11 @@ class AppPreference(private val settings: Settings) {
     var logNoteWithProgress: Boolean
         get() = settings.getBoolean(LOG_NOTE_WITH_PROGRESS, true)
         set(value) = settings.putBoolean(LOG_NOTE_WITH_PROGRESS, value)
+
+    /** Whether usage events and crash reports go to Firebase. */
+    var shareUsageData: Boolean
+        get() = settings.getBoolean(SHARE_USAGE_DATA, true)
+        set(value) = settings.putBoolean(SHARE_USAGE_DATA, value)
 
     val recentSearches: List<String>
         get() = settings.getString(RECENT_SEARCHES, "")

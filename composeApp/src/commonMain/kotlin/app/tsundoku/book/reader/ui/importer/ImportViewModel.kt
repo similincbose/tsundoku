@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.importer
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -25,7 +29,8 @@ import kotlinx.coroutines.sync.withPermit
  */
 class ImportViewModel(
     private val bookRepository: BookRepository,
-    private val libraryRepository: LibraryRepository
+    private val libraryRepository: LibraryRepository,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     companion object {
@@ -72,8 +77,11 @@ class ImportViewModel(
 
     fun onFilePicked(result: TextFileResult) {
         when (result) {
-            TextFileResult.Cancelled -> Unit
-            is TextFileResult.Failed -> uiState.value = uiState.value.copy(message = result.message)
+            TextFileResult.Cancelled -> analytics.log(Events.IMPORT_FILE_PICKED, "result" to "cancelled")
+            is TextFileResult.Failed -> {
+                analytics.log(Events.IMPORT_FILE_PICKED, "result" to "unreadable")
+                uiState.value = uiState.value.copy(message = result.message)
+            }
             is TextFileResult.Picked -> start(result.text)
         }
     }
@@ -86,9 +94,14 @@ class ImportViewModel(
         val file = try {
             ExportReader.read(text)
         } catch (_: ExportReader.UnknownFormatException) {
+            analytics.log(Events.IMPORT_FILE_PICKED, "result" to "unknown_format")
             uiState.value = uiState.value.copy(message = "That file isn't a Goodreads or StoryGraph export.")
             return
         }
+        analytics.log(
+            Events.IMPORT_FILE_PICKED,
+            "result" to if (file.books.isEmpty()) "empty" else "ok", "source" to file.source, "count" to file.books.size
+        )
         if (file.books.isEmpty()) {
             uiState.value = uiState.value.copy(message = "That export has no books in it.")
             return
@@ -101,9 +114,19 @@ class ImportViewModel(
         viewModelScope.launch { matchAll() }
     }
 
+    private fun trackMatches() {
+        val state = uiState.value
+        analytics.log(
+            Events.IMPORT_MATCHED,
+            "source" to state.source, "count" to state.rows.size,
+            *MatchState.entries.map { "matched_${it.name.lowercase()}" to state.count(it) }.toTypedArray()
+        )
+    }
+
     private suspend fun matchAll() {
         match(uiState.value.rows)
         markDuplicates()
+        trackMatches()
         uiState.value = uiState.value.copy(phase = Phase.REVIEW)
     }
 
@@ -126,11 +149,13 @@ class ImportViewModel(
     fun retryFailed() {
         val failed = uiState.value.rows.filter { it.state == MatchState.FAILED }
         if (failed.isEmpty()) return
+        analytics.log(Events.IMPORT_RETRIED, "count" to failed.size)
         failed.forEach { row -> update(row.id) { it.copy(state = MatchState.PENDING) } }
         uiState.value = uiState.value.copy(phase = Phase.MATCHING)
         viewModelScope.launch {
             match(failed)
             markDuplicates()
+            trackMatches()
             uiState.value = uiState.value.copy(phase = Phase.REVIEW)
         }
     }
@@ -214,6 +239,10 @@ class ImportViewModel(
             chosen.forEach { row ->
                 if (libraryRepository.importBook(row.match!!.toBook(), row.book)) imported++
             }
+            analytics.log(
+                Events.IMPORT_COMPLETED,
+                "source" to uiState.value.source, "count" to imported, "offered" to uiState.value.count(MatchState.FOUND)
+            )
             uiState.value = uiState.value.copy(phase = Phase.DONE, importedCount = imported)
         }
     }

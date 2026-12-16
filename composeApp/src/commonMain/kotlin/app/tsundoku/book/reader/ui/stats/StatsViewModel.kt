@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.stats
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,7 +21,8 @@ import kotlin.time.Clock
 
 class StatsViewModel(
     private val libraryRepository: LibraryRepository,
-    private val prefs: AppPreference
+    private val prefs: AppPreference,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     data class StatsUiState(
@@ -76,12 +81,14 @@ class StatsViewModel(
     }
 
     fun selectYear(year: Int?) {
+        analytics.log(Events.STATS_YEAR_SELECTED, "year" to (year?.toString() ?: "all_time"))
         selectedYear.value = year
     }
 
     /** Sets the goals for the year on screen; null or 0 removes a goal. */
     fun setGoals(books: Int?, pages: Int?) {
         val year = uiState.value.goalYear
+        analytics.log(Events.GOALS_SAVED, "year" to year.toString(), "books_goal" to (books ?: 0), "pages_goal" to (pages ?: 0))
         prefs.setReadingGoal(year, books)
         prefs.setPageGoal(year, pages)
     }

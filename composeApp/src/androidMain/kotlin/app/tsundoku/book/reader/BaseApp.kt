@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader
 
+import app.tsundoku.book.reader.analytics.Analytics
 import android.app.Application
 import android.os.Process
 import android.os.Trace
@@ -38,6 +39,7 @@ class BaseApp : Application() {
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT)
             traced("Tsundoku:warmUp dependencies") {
+                koin.get<Analytics>()
                 koin.get<LibraryRepository>()
                 koin.get<RecommendationRepository>()
                 koin.get<DriveBackup>()

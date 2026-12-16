@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.main
 
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.log
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -83,6 +87,15 @@ fun MainScreen(
 
     DriveAutoBackup()
 
+    val analytics = LocalAnalytics.current
+    // Keyed by the entry, so one book page opened from another still counts
+    // and read here, not in the effect: at start-up the effect would see Home early and log it twice
+    val shownEntry = backStackEntry
+    LaunchedEffect(shownEntry?.id) {
+        val screen = BookTrackerRoutes.screenName(shownEntry?.destination?.route ?: return@LaunchedEffect)
+        analytics.log(Events.SCREEN_VIEW, "screen_name" to screen, "screen_class" to screen)
+    }
+
     val openBook: (String) -> Unit = { navController.navigate(BookTrackerRoutes.bookDetails(it)) }
     val openTab: (String) -> Unit = { route -> navController.switchTab(route) }
 
@@ -102,7 +115,10 @@ fun MainScreen(
                         onContinueReading = { navController.navigate(BookTrackerRoutes.readingTracker(it)) },
                         onAddBookClick = { openTab(BookTrackerRoutes.SEARCH) },
                         onDiscoverClick = { openTab(BookTrackerRoutes.DISCOVER) },
-                        onSeeShelf = { filter -> navController.switchTab(BookTrackerRoutes.library(filter), restore = false) },
+                        onSeeShelf = { filter ->
+                            analytics.log(Events.SHELF_LINK_OPENED, "filter" to filter.eventName)
+                            navController.switchTab(BookTrackerRoutes.library(filter), restore = false)
+                        },
                         onHistoryClick = { navController.navigate(BookTrackerRoutes.HISTORY) },
                         onStatsClick = { openTab(BookTrackerRoutes.STATS) },
                         onSettingsClick = { navController.navigate(BookTrackerRoutes.SETTINGS) }
@@ -117,7 +133,10 @@ fun MainScreen(
                     SearchScreen(
                         viewModel = koinViewModel<SearchViewModel>(),
                         onBookClick = openBook,
-                        onAddManually = { title, isbn -> navController.navigate(BookTrackerRoutes.addBook(title, isbn)) }
+                        onAddManually = { title, isbn ->
+                            analytics.log(Events.MANUAL_BOOK_STARTED, "has_title" to title.isNotBlank(), "has_isbn" to isbn.isNotBlank())
+                            navController.navigate(BookTrackerRoutes.addBook(title, isbn))
+                        }
                     )
                 }
 
@@ -135,7 +154,7 @@ fun MainScreen(
                     LaunchedEffect(filter) { if (filter != LibraryFilter.All) viewModel.onFilterSelected(filter) }
                     LibraryScreen(
                         viewModel = viewModel,
-                        onBookClick = openBook,
+                        onBookClick = trackedBookClick("library", openBook),
                         onHistoryClick = { navController.navigate(BookTrackerRoutes.HISTORY) },
                         onFindBooksClick = { openTab(BookTrackerRoutes.SEARCH) }
                     )
@@ -190,7 +209,7 @@ fun MainScreen(
                 composable(BookTrackerRoutes.HISTORY) {
                     HistoryScreen(
                         viewModel = koinViewModel<HistoryViewModel>(),
-                        onBookClick = openBook,
+                        onBookClick = trackedBookClick("history", openBook),
                         onBackClick = { navController.popBackStack() }
                     )
                 }
@@ -206,7 +225,7 @@ fun MainScreen(
                 composable(BookTrackerRoutes.JOURNAL) {
                     JournalScreen(
                         viewModel = koinViewModel<JournalViewModel>(),
-                        onBookClick = openBook,
+                        onBookClick = trackedBookClick("journal", openBook),
                         onBackClick = { navController.popBackStack() }
                     )
                 }
@@ -267,7 +286,10 @@ fun MainScreen(
         }
 
         if (currentTab != null) {
-            BottomBar(currentTab = currentTab, onTabSelected = { openTab(it.route.substringBefore('?')) })
+            BottomBar(currentTab = currentTab, onTabSelected = {
+                analytics.log(Events.TAB_SELECTED, "tab" to it)
+                openTab(it.route.substringBefore('?'))
+            })
         }
     }
 }

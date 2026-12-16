@@ -13,7 +13,23 @@ data class GoogleVolumesResponse(
 @Serializable
 data class GoogleVolume(
     @SerialName("id") val id: String? = null,
-    @SerialName("volumeInfo") val volumeInfo: GoogleVolumeInfo? = null
+    @SerialName("volumeInfo") val volumeInfo: GoogleVolumeInfo? = null,
+    @SerialName("saleInfo") val saleInfo: GoogleSaleInfo? = null
+)
+
+/** Whether Google Play sells the volume as an ebook in [country], which Google works out from the request. */
+@Serializable
+data class GoogleSaleInfo(
+    @SerialName("country") val country: String? = null,
+    /** "FOR_SALE", "FREE", "NOT_FOR_SALE" or "FOR_PREORDER". */
+    @SerialName("saleability") val saleability: String? = null,
+    @SerialName("retailPrice") val retailPrice: GooglePrice? = null
+)
+
+@Serializable
+data class GooglePrice(
+    @SerialName("amount") val amount: Double? = null,
+    @SerialName("currencyCode") val currencyCode: String? = null
 )
 
 @Serializable
@@ -27,6 +43,8 @@ data class GoogleVolumeInfo(
     @SerialName("publisher") val publisher: String? = null,
     /** Free text: "2009", "2009-05" or "2009-05-12". */
     @SerialName("publishedDate") val publishedDate: String? = null,
+    /** Two letters, e.g. "en". */
+    @SerialName("language") val language: String? = null,
     @SerialName("categories") val categories: List<String>? = null,
     @SerialName("industryIdentifiers") val industryIdentifiers: List<GoogleIdentifier>? = null,
     /** Present only when Google has a real cover; without it Google serves an "image not available" picture. */

@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.home
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,7 +27,8 @@ import kotlin.time.Clock
 class HomeViewModel(
     private val libraryRepository: LibraryRepository,
     private val prefs: AppPreference,
-    private val recommendationRepository: RecommendationRepository
+    private val recommendationRepository: RecommendationRepository,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     companion object {
@@ -94,6 +99,7 @@ class HomeViewModel(
     fun pickRandom() {
         val choices = entries.filter { it.status == ReadingStatus.WANT_TO_READ }
         val fresh = choices.filter { it.workKey != uiState.value.pick?.workKey }.ifEmpty { choices }
+        analytics.log(Events.PICK_RANDOM_USED, "again" to (uiState.value.pick != null), "choices" to choices.size)
         uiState.value = uiState.value.copy(pick = fresh.randomOrNull())
     }
 
@@ -106,6 +112,7 @@ class HomeViewModel(
      */
     fun loadForYou(refresh: Boolean) {
         if (!recommendationRepository.isEnabled) return
+        if (refresh) analytics.log(Events.FOR_YOU_REFRESHED)
         if (forYouJob?.isActive == true && !refresh) return
         forYouJob?.cancel()
         forYouJob = viewModelScope.launch {
@@ -116,6 +123,14 @@ class HomeViewModel(
                 is RecommendationRepository.Result.Ready -> ForYou.Ready(result.items)
                 RecommendationRepository.Result.NeedsHistory -> ForYou.Hidden
                 is RecommendationRepository.Result.Failed -> ForYou.Failed(result.fallback, result.offline)
+            }
+            // The library changes often; only a changed row is news
+            if (forYou != uiState.value.forYou) when (forYou) {
+                is ForYou.Ready -> analytics.log(Events.FOR_YOU_LOADED, "result" to "ready", "count" to forYou.items.size)
+                is ForYou.Failed -> analytics.log(
+                    Events.FOR_YOU_LOADED, "result" to if (forYou.offline) "offline" else "failed", "count" to forYou.fallback.size
+                )
+                else -> Unit
             }
             uiState.value = uiState.value.copy(forYou = forYou)
         }

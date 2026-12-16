@@ -1,5 +1,8 @@
 package app.tsundoku.book.reader.ui.stats
 
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.LocalAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -394,6 +397,7 @@ private fun GoalDialog(
 @Composable
 private fun MonthlySection(months: List<MonthlyCount>, title: String, hasActivity: Boolean) {
     var showPages by remember { mutableStateOf(false) }
+    val analytics = LocalAnalytics.current
     Column(modifier = Modifier.padding(horizontal = Spacing.screen)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -408,7 +412,10 @@ private fun MonthlySection(months: List<MonthlyCount>, title: String, hasActivit
                 listOf(false, true).forEachIndexed { index, pages ->
                     SegmentedButton(
                         selected = showPages == pages,
-                        onClick = { showPages = pages },
+                        onClick = {
+                            if (showPages != pages) analytics.log(Events.STATS_CHART_CHANGED, "unit" to if (pages) "pages" else "books")
+                            showPages = pages
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index, 2),
                         icon = {}
                     ) { Text(if (pages) "Pages" else "Books", style = MaterialTheme.typography.labelMedium) }

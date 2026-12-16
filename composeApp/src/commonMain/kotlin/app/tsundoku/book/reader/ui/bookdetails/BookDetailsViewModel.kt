@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.bookdetails
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.eventParams
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +21,8 @@ import app.tsundoku.book.reader.data.models.Mood
 import app.tsundoku.book.reader.data.models.Pace
 import app.tsundoku.book.reader.data.models.SeriesLabel
 import app.tsundoku.book.reader.data.models.ReadingStatus
+import app.tsundoku.book.reader.data.models.StoreInfo
+import app.tsundoku.book.reader.data.models.StoreLink
 import app.tsundoku.book.reader.data.repo.BookRepository
 import app.tsundoku.book.reader.data.repo.LibraryRepository
 import app.tsundoku.book.reader.data.repo.MoodSuggestion
@@ -35,7 +42,10 @@ class BookDetailsViewModel(
     requestedKey: String,
     private val bookRepository: BookRepository,
     private val libraryRepository: LibraryRepository,
-    private val recommendationRepository: RecommendationRepository
+    private val recommendationRepository: RecommendationRepository,
+    /** Two letters, e.g. "en": which ebook to offer when a title is sold in several languages. */
+    private val preferredLanguage: String? = null,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     data class BookDetailsUiState(
@@ -50,6 +60,8 @@ class BookDetailsViewModel(
         val similarGenre: String? = null,
         val similarBooks: List<BookSummary> = emptyList(),
         val series: SeriesLabel? = null,
+        /** The ebook's price, once Google has answered; the page links to shops without it. */
+        val storeInfo: StoreInfo? = null,
         /** Every tag used anywhere in the library, for suggestions. */
         val allTags: List<String> = emptyList(),
         /** Warnings used on other books first, then the common list, for suggestions. */
@@ -80,6 +92,23 @@ class BookDetailsViewModel(
      */
     private var workKey = requestedKey
     private var entryJob: Job? = null
+    private var viewLogged = false
+
+    /** An event about the book on this page. */
+    private fun track(name: String, vararg params: Pair<String, Any?>) {
+        analytics.log(name, *params, *uiState.value.book?.eventParams().orEmpty())
+    }
+
+    /** Once per page, when there's a book to show; retries and refreshes aren't new views. */
+    private suspend fun trackView(savedCopy: Boolean) {
+        if (viewLogged) return
+        viewLogged = true
+        val entry = libraryRepository.getEntry(workKey)
+        track(
+            Events.BOOK_VIEWED,
+            "in_library" to (entry != null), "shelf" to entry?.status, "format" to entry?.format, "offline_copy" to savedCopy
+        )
+    }
 
     init {
         observeEntry()
@@ -128,6 +157,7 @@ class BookDetailsViewModel(
                         book = book,
                         isShowingSavedCopy = false
                     )
+                    trackView(savedCopy = false)
                     libraryRepository.refreshMetadata(book)
                     launch {
                         // Read the state only after the lookup, so other updates made meanwhile aren't lost
@@ -135,17 +165,21 @@ class BookDetailsViewModel(
                         uiState.value = uiState.value.copy(series = series)
                     }
                     launch { fillGaps(book) }
+                    launch { loadStoreInfo(book) }
                     loadSimilar(book)
                 }
 
                 is ApiResponse.Failure -> {
                     val saved = uiState.value.book ?: libraryRepository.getCachedBook(workKey)
+                    val error = ApiErrorMapper.map(response)
                     uiState.value = uiState.value.copy(
                         isLoading = false,
                         book = saved,
-                        error = if (saved == null) ApiErrorMapper.map(response) else null,
+                        error = if (saved == null) error else null,
                         isShowingSavedCopy = saved != null
                     )
+                    analytics.log(Events.LOAD_FAILED, "source" to "book", "error" to error, "has_saved_copy" to (saved != null))
+                    if (saved != null) trackView(savedCopy = true)
                 }
             }
         }
@@ -165,8 +199,17 @@ class BookDetailsViewModel(
                 error = if (saved == null) BookError.NOT_FOUND else null,
                 isShowingSavedCopy = false
             )
-            if (saved != null) launch { fillGaps(saved) }
+            if (saved != null) {
+                trackView(savedCopy = false)
+                launch { fillGaps(saved) }
+                launch { loadStoreInfo(saved) }
+            }
         }
+    }
+
+    private suspend fun loadStoreInfo(book: Book) {
+        val info = bookRepository.getStoreInfo(book, preferredLanguage) ?: return
+        uiState.value = uiState.value.copy(storeInfo = info)
     }
 
     /**
@@ -209,6 +252,7 @@ class BookDetailsViewModel(
         val book = uiState.value.book ?: return
         viewModelScope.launch {
             val added = libraryRepository.add(book, status)
+            if (added) track(Events.BOOK_ADDED, "shelf" to status, "source" to "book_page")
             showMessage(if (added) "Added to ${status.label}" else "Already in your library")
         }
     }
@@ -218,6 +262,8 @@ class BookDetailsViewModel(
             addToLibrary(status)
             return
         }
+        val from = uiState.value.entry?.status
+        if (from != status) track(Events.SHELF_CHANGED, "from" to from, "to" to status, "source" to "book_page")
         viewModelScope.launch {
             libraryRepository.setStatus(workKey, status)
             showMessage("Moved to ${status.label}")
@@ -225,6 +271,7 @@ class BookDetailsViewModel(
     }
 
     fun setRating(rating: Double?) {
+        track(if (rating == null) Events.RATING_CLEARED else Events.RATING_SET, "rating" to rating, "source" to "book_page")
         viewModelScope.launch { libraryRepository.setRating(workKey, rating) }
     }
 
@@ -232,28 +279,33 @@ class BookDetailsViewModel(
         val entry = uiState.value.entry ?: return
         // Reuse an existing tag's spelling, so "Book club" and "book club" stay one tag
         val spelling = uiState.value.allTags.firstOrNull { it.equals(tag.trim(), ignoreCase = true) } ?: tag
+        track(Events.TAG_CHANGED, "action" to "added", "count" to entry.tags.size + 1)
         viewModelScope.launch { libraryRepository.setTags(workKey, entry.tags + spelling) }
     }
 
     fun removeTag(tag: String) {
         val entry = uiState.value.entry ?: return
+        track(Events.TAG_CHANGED, "action" to "removed", "count" to entry.tags.size - 1)
         viewModelScope.launch { libraryRepository.setTags(workKey, entry.tags - tag) }
     }
 
     fun addWarning(warning: String) {
         val entry = uiState.value.entry ?: return
         val spelling = uiState.value.allWarnings.firstOrNull { it.equals(warning.trim(), ignoreCase = true) } ?: warning
+        track(Events.WARNING_CHANGED, "action" to "added", "count" to entry.contentWarnings.size + 1)
         viewModelScope.launch { libraryRepository.setContentWarnings(workKey, entry.contentWarnings + spelling) }
     }
 
     fun removeWarning(warning: String) {
         val entry = uiState.value.entry ?: return
+        track(Events.WARNING_CHANGED, "action" to "removed", "count" to entry.contentWarnings.size - 1)
         viewModelScope.launch { libraryRepository.setContentWarnings(workKey, entry.contentWarnings - warning) }
     }
 
     fun setFormat(format: BookFormat) {
         val entry = uiState.value.entry ?: return
         if (entry.format == format) return
+        track(Events.FORMAT_CHANGED, "from" to entry.format, "to" to format)
         viewModelScope.launch {
             libraryRepository.setFormat(workKey, format)
             if (format.isAudio != entry.format.isAudio && entry.status == ReadingStatus.READING) {
@@ -266,11 +318,13 @@ class BookDetailsViewModel(
 
     fun toggleOwned() {
         val entry = uiState.value.entry ?: return
+        track(Events.OWNED_CHANGED, "enabled" to !entry.isOwned)
         viewModelScope.launch { libraryRepository.setOwned(workKey, !entry.isOwned) }
     }
 
     fun toggleFavorite() {
         val entry = uiState.value.entry ?: return
+        track(Events.FAVORITE_CHANGED, "enabled" to !entry.isFavorite)
         viewModelScope.launch { libraryRepository.setFavorite(workKey, !entry.isFavorite) }
     }
 
@@ -278,6 +332,7 @@ class BookDetailsViewModel(
         val entry = uiState.value.entry ?: return
         viewModelScope.launch {
             val changed = libraryRepository.setUpNext(workKey, !entry.isUpNext)
+            track(Events.UP_NEXT_CHANGED, "enabled" to !entry.isUpNext, "result" to if (changed) "ok" else "full")
             when {
                 !changed -> showMessage("Up next holds ${LibraryEntry.UP_NEXT_LIMIT} books. Start or remove one first.")
                 entry.isUpNext -> showMessage("Removed from Up next")
@@ -289,24 +344,34 @@ class BookDetailsViewModel(
     fun toggleMood(mood: Mood) {
         val entry = uiState.value.entry ?: return
         val moods = if (mood in entry.moods) entry.moods - mood else entry.moods + mood
+        trackMood(mood, added = mood !in entry.moods)
         viewModelScope.launch { libraryRepository.setMoods(workKey, moods) }
     }
+
+    /** [mood] is null for one the reader named, whose words stay on the device. */
+    private fun trackMood(mood: Mood?, added: Boolean) =
+        track(Events.MOOD_CHANGED, "mood" to (mood ?: "custom"), "action" to if (added) "added" else "removed")
 
     /** A mood the reader names; one that matches a listed mood switches that on instead. */
     fun addCustomMood(text: String) {
         val entry = uiState.value.entry ?: return
         val listed = Mood.matching(text)
         if (listed != null) {
-            if (listed !in entry.moods) viewModelScope.launch { libraryRepository.setMoods(workKey, entry.moods + listed) }
+            if (listed !in entry.moods) {
+                trackMood(listed, added = true)
+                viewModelScope.launch { libraryRepository.setMoods(workKey, entry.moods + listed) }
+            }
             return
         }
         // Reuse the spelling from another book, so "Cosy" and "cosy" stay one mood in Stats
         val spelling = uiState.value.allCustomMoods.firstOrNull { it.equals(text.trim(), ignoreCase = true) } ?: text
+        trackMood(null, added = true)
         viewModelScope.launch { libraryRepository.setCustomMoods(workKey, entry.customMoods + spelling) }
     }
 
     fun removeCustomMood(mood: String) {
         val entry = uiState.value.entry ?: return
+        trackMood(null, added = false)
         viewModelScope.launch { libraryRepository.setCustomMoods(workKey, entry.customMoods - mood) }
     }
 
@@ -314,8 +379,10 @@ class BookDetailsViewModel(
         val entry = uiState.value.entry ?: return
         if (uiState.value.isSuggestingMoods) return
         uiState.value = uiState.value.copy(isSuggestingMoods = true, moodSuggestion = null)
+        track(Events.MOOD_SUGGESTION, "action" to "requested")
         viewModelScope.launch {
             val suggestion = recommendationRepository.suggestMoods(entry)
+            track(Events.MOOD_SUGGESTION, "action" to if (suggestion == null) "none" else "shown")
             uiState.value = uiState.value.copy(
                 isSuggestingMoods = false,
                 moodSuggestion = suggestion,
@@ -328,6 +395,7 @@ class BookDetailsViewModel(
     fun acceptMoodSuggestion() {
         val entry = uiState.value.entry ?: return
         val suggestion = uiState.value.moodSuggestion ?: return
+        track(Events.MOOD_SUGGESTION, "action" to "accepted")
         uiState.value = uiState.value.copy(moodSuggestion = null)
         viewModelScope.launch {
             libraryRepository.setMoods(workKey, entry.moods + suggestion.moods)
@@ -336,23 +404,36 @@ class BookDetailsViewModel(
     }
 
     fun dismissMoodSuggestion() {
+        track(Events.MOOD_SUGGESTION, "action" to "dismissed")
         uiState.value = uiState.value.copy(moodSuggestion = null)
     }
 
     /** Choosing the current pace again clears it. */
     fun selectPace(pace: Pace) {
         val entry = uiState.value.entry ?: return
+        track(Events.PACE_CHANGED, "pace" to (pace.takeIf { it != entry.pace } ?: "cleared"))
         viewModelScope.launch { libraryRepository.setPace(workKey, pace.takeIf { it != entry.pace }) }
     }
 
     fun saveNotes(notes: String) {
+        track(Events.NOTES_SAVED, "length" to notes.trim().length, "source" to "book_page")
         viewModelScope.launch {
             libraryRepository.setNotes(workKey, notes)
             showMessage("Notes saved")
         }
     }
 
+    fun onBuyLinkOpened(link: StoreLink) {
+        val price = uiState.value.storeInfo?.ebook?.price?.takeIf { link.isEbook }
+        track(
+            Events.BUY_LINK_OPENED,
+            "store" to link.store, "link_type" to if (link.isEbook) "ebook" else "search",
+            "price" to price?.amount, "currency" to price?.currencyCode
+        )
+    }
+
     fun remove() {
+        track(Events.BOOK_REMOVED, "shelf" to uiState.value.entry?.status)
         viewModelScope.launch {
             // Finishes even if the page closes straight after (as it does for a
             // hand-added book), which cancels this ViewModel's scope

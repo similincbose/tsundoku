@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.discover
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,7 +23,8 @@ import kotlinx.coroutines.launch
  * so the screen does not pretend to have one.
  */
 class DiscoverViewModel(
-    private val bookRepository: BookRepository
+    private val bookRepository: BookRepository,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     data class SectionState(
@@ -54,12 +59,14 @@ class DiscoverViewModel(
 
     fun onTrendingPeriodSelected(period: TrendingPeriod) {
         if (period == uiState.value.trendingPeriod) return
+        analytics.log(Events.TRENDING_PERIOD_SELECTED, "period" to period)
         uiState.value = uiState.value.copy(trendingPeriod = period)
         loadTrending()
     }
 
     fun onSubjectSelected(subject: Subject) {
         if (subject == uiState.value.selectedSubject) return
+        analytics.log(Events.SUBJECT_SELECTED, "subject" to subject.slug)
         uiState.value = uiState.value.copy(selectedSubject = subject)
         loadSubject(reset = true)
     }
@@ -84,7 +91,11 @@ class DiscoverViewModel(
                     isLoading = false,
                     savedAtMillis = response.data.savedAtMillis
                 )
-                is ApiResponse.Failure -> SectionState(isLoading = false, error = ApiErrorMapper.map(response))
+                is ApiResponse.Failure -> {
+                    val error = ApiErrorMapper.map(response)
+                    analytics.log(Events.LOAD_FAILED, "source" to "discover_trending", "error" to error)
+                    SectionState(isLoading = false, error = error)
+                }
             }
             uiState.value = uiState.value.copy(trending = section)
         }
@@ -109,6 +120,7 @@ class DiscoverViewModel(
 
             when (val response = bookRepository.getSubject(state.selectedSubject.slug, offset)) {
                 is ApiResponse.Success -> {
+                    if (!reset) analytics.log(Events.SUBJECT_MORE_LOADED, "subject" to state.selectedSubject.slug, "offset" to offset)
                     val existing = if (reset) emptyList() else uiState.value.subjectBooks.books
                     val known = existing.mapTo(HashSet()) { it.workKey }
                     uiState.value = uiState.value.copy(
@@ -125,6 +137,7 @@ class DiscoverViewModel(
 
                 is ApiResponse.Failure -> {
                     val error = ApiErrorMapper.map(response)
+                    analytics.log(Events.LOAD_FAILED, "source" to "discover_subject", "error" to error)
                     uiState.value = if (reset) {
                         uiState.value.copy(subjectBooks = SectionState(isLoading = false, error = error))
                     } else {

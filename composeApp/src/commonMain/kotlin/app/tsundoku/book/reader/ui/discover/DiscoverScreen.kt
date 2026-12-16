@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader.ui.discover
 
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,8 @@ fun DiscoverScreen(
 ) {
     val state by viewModel.uiState
     val gridState = rememberLazyGridState()
+    val openTrending = trackedBookClick("discover_trending", onBookClick)
+    val openSubject = trackedBookClick("discover_subject", onBookClick)
 
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -80,7 +83,7 @@ fun DiscoverScreen(
                 section = state.trending,
                 onPeriodSelected = viewModel::onTrendingPeriodSelected,
                 onRetry = viewModel::retryTrending,
-                onBookClick = onBookClick
+                onBookClick = openTrending
             )
         }
 
@@ -120,7 +123,7 @@ fun DiscoverScreen(
                         coverId = book.coverId,
                         isbn = book.isbn,
                         coverUrl = book.coverUrl,
-                        onClick = { onBookClick(book.workKey) }
+                        onClick = { openSubject(book.workKey) }
                     )
                 }
                 if (state.isLoadingMoreSubject) {

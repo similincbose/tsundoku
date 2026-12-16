@@ -1,5 +1,6 @@
 package app.tsundoku.book.reader.ui.home
 
+import app.tsundoku.book.reader.analytics.trackedBookClick
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -69,6 +70,13 @@ fun HomeScreen(
         viewModel.refreshDate()
         onPauseOrDispose { }
     }
+    val openReading = trackedBookClick("home_reading", onBookClick)
+    val openUpNext = trackedBookClick("home_up_next", onBookClick)
+    val openForYou = trackedBookClick("home_for_you", onBookClick)
+    val openWantToRead = trackedBookClick("home_want_to_read", onBookClick)
+    val openFinished = trackedBookClick("home_recently_finished", onBookClick)
+    val openAdded = trackedBookClick("home_recently_added", onBookClick)
+    val openPick = trackedBookClick("home_pick", onBookClick)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -115,7 +123,7 @@ fun HomeScreen(
         items(state.currentlyReading.take(FEATURED_READING_COUNT), key = { "reading-${it.workKey}" }, contentType = { "reading-card" }) { entry ->
             CurrentlyReadingCard(
                 entry = entry,
-                onClick = { onBookClick(entry.workKey) },
+                onClick = { openReading(entry.workKey) },
                 onContinue = { onContinueReading(entry.workKey) }
             )
         }
@@ -139,7 +147,7 @@ fun HomeScreen(
                     actionLabel = "See all ${state.upNext.size}",
                     onActionClick = { onSeeShelf(LibraryFilter.UpNext) },
                     entries = state.upNext,
-                    onBookClick = onBookClick
+                    onBookClick = openUpNext
                 )
             }
         }
@@ -148,7 +156,7 @@ fun HomeScreen(
             item(key = "for-you", contentType = "for-you") {
                 ForYouSection(
                     forYou = state.forYou,
-                    onBookClick = onBookClick,
+                    onBookClick = openForYou,
                     onRefresh = { viewModel.loadForYou(refresh = true) }
                 )
             }
@@ -171,7 +179,7 @@ fun HomeScreen(
                     actionLabel = "See all ${state.wantToReadCount}",
                     onActionClick = { onSeeShelf(LibraryFilter.Shelf(ReadingStatus.WANT_TO_READ)) },
                     entries = state.wantToRead,
-                    onBookClick = onBookClick
+                    onBookClick = openWantToRead
                 )
             }
             if (state.wantToReadCount > 1) {
@@ -194,7 +202,7 @@ fun HomeScreen(
                     actionLabel = "History",
                     onActionClick = onHistoryClick,
                     entries = state.recentlyFinished,
-                    onBookClick = onBookClick,
+                    onBookClick = openFinished,
                     showRating = true
                 )
             }
@@ -207,7 +215,7 @@ fun HomeScreen(
                     actionLabel = "Library",
                     onActionClick = { onSeeShelf(LibraryFilter.All) },
                     entries = state.recentlyAdded,
-                    onBookClick = onBookClick
+                    onBookClick = openAdded
                 )
             }
         }
@@ -218,7 +226,7 @@ fun HomeScreen(
             entry = pick,
             onOpen = {
                 viewModel.dismissPick()
-                onBookClick(pick.workKey)
+                openPick(pick.workKey)
             },
             onPickAgain = viewModel::pickRandom,
             onDismiss = viewModel::dismissPick

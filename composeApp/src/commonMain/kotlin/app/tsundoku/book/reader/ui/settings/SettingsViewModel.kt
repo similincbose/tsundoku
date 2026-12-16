@@ -1,5 +1,10 @@
 package app.tsundoku.book.reader.ui.settings
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.UserProperties
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,7 +25,8 @@ import kotlin.time.Clock
 class SettingsViewModel(
     val prefs: AppPreference,
     private val libraryRepository: LibraryRepository,
-    private val driveBackup: DriveBackup
+    private val driveBackup: DriveBackup,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     data class SettingsUiState(
@@ -31,6 +37,7 @@ class SettingsViewModel(
         val isDriveWorking: Boolean = false,
         val lastDriveBackup: Instant? = null,
         val driveAutoBackup: Boolean = false,
+        val shareUsageData: Boolean = true,
         /** A backup read from Drive, waiting for the reader to confirm replacing this phone's library. */
         val pendingRestore: DriveBackup.Found? = null
     )
@@ -40,25 +47,50 @@ class SettingsViewModel(
             themeMode = prefs.themeMode,
             logNoteWithProgress = prefs.logNoteWithProgress,
             lastDriveBackup = driveBackup.lastBackupAt,
-            driveAutoBackup = prefs.driveAutoBackup
+            driveAutoBackup = prefs.driveAutoBackup,
+            shareUsageData = prefs.shareUsageData
         )
     )
         private set
 
     init {
+        // This ViewModel lives as long as the app, so the reader's set-up is reported from here
+        analytics.setUserProperty(UserProperties.THEME, prefs.themeMode.lowercase())
+        analytics.setUserProperty(UserProperties.LIBRARY_LAYOUT, prefs.libraryLayout.lowercase())
+        analytics.setUserProperty(UserProperties.DRIVE_AUTO_BACKUP, onOff(prefs.driveAutoBackup))
+        analytics.setUserProperty(UserProperties.PROGRESS_NOTES, onOff(prefs.logNoteWithProgress))
         viewModelScope.launch {
             libraryRepository.observeLibrary().collect { entries ->
+                analytics.setUserProperty(UserProperties.LIBRARY_SIZE, UserProperties.librarySize(entries.size))
                 uiState.value = uiState.value.copy(libraryCount = entries.size)
             }
         }
     }
 
+    private fun onOff(value: Boolean) = if (value) "on" else "off"
+
+    private fun trackSetting(setting: String, value: String) =
+        analytics.log(Events.SETTING_CHANGED, "setting" to setting, "value" to value)
+
+    /** Turning it off is the last thing logged; turning it on is the first. */
+    fun setShareUsageData(enabled: Boolean) {
+        if (enabled) analytics.setCollectionEnabled(true)
+        trackSetting("share_usage_data", onOff(enabled))
+        if (!enabled) analytics.setCollectionEnabled(false)
+        prefs.shareUsageData = enabled
+        uiState.value = uiState.value.copy(shareUsageData = enabled)
+    }
+
     fun setThemeMode(mode: String) {
+        trackSetting(UserProperties.THEME, mode.lowercase())
+        analytics.setUserProperty(UserProperties.THEME, mode.lowercase())
         prefs.themeMode = mode
         uiState.value = uiState.value.copy(themeMode = mode)
     }
 
     fun setLogNoteWithProgress(enabled: Boolean) {
+        trackSetting(UserProperties.PROGRESS_NOTES, onOff(enabled))
+        analytics.setUserProperty(UserProperties.PROGRESS_NOTES, onOff(enabled))
         prefs.logNoteWithProgress = enabled
         uiState.value = uiState.value.copy(logNoteWithProgress = enabled)
     }
@@ -73,6 +105,12 @@ class SettingsViewModel(
     }
 
     fun onExportResult(result: SaveResult) {
+        val outcome = when (result) {
+            SaveResult.Saved -> "saved"
+            SaveResult.Cancelled -> "cancelled"
+            is SaveResult.Failed -> "failed"
+        }
+        analytics.log(Events.LIBRARY_EXPORTED, "result" to outcome, "count" to uiState.value.libraryCount)
         val message = when (result) {
             SaveResult.Saved -> "Library exported"
             SaveResult.Cancelled -> null
@@ -82,18 +120,22 @@ class SettingsViewModel(
     }
 
     fun setDriveAutoBackup(enabled: Boolean) {
+        trackSetting(UserProperties.DRIVE_AUTO_BACKUP, onOff(enabled))
+        analytics.setUserProperty(UserProperties.DRIVE_AUTO_BACKUP, onOff(enabled))
         prefs.driveAutoBackup = enabled
         uiState.value = uiState.value.copy(driveAutoBackup = enabled)
     }
 
     /** Runs a Drive action once access is in hand; [access] comes from the screen's Google sign-in. */
-    fun backUpToDrive(access: suspend () -> DriveAccess) = withDrive(access) { token ->
+    fun backUpToDrive(access: suspend () -> DriveAccess) = withDrive(Events.DRIVE_BACKUP, access) { token ->
         val at = driveBackup.backUp(token)
+        analytics.log(Events.DRIVE_BACKUP, "result" to "done", "source" to "manual", "count" to uiState.value.libraryCount)
         uiState.value = uiState.value.copy(lastDriveBackup = at, message = "Backed up to Google Drive")
     }
 
-    fun findDriveBackup(access: suspend () -> DriveAccess) = withDrive(access) { token ->
+    fun findDriveBackup(access: suspend () -> DriveAccess) = withDrive(Events.DRIVE_RESTORE, access) { token ->
         val found = driveBackup.find(token)
+        analytics.log(Events.DRIVE_RESTORE, "result" to if (found == null) "no_backup" else "found", "count" to found?.summary?.books)
         uiState.value = if (found == null) {
             uiState.value.copy(message = "There's no backup in Google Drive yet")
         } else {
@@ -107,8 +149,11 @@ class SettingsViewModel(
         viewModelScope.launch {
             val message = try {
                 driveBackup.restore(found)
+                analytics.log(Events.DRIVE_RESTORE, "result" to "done", "count" to found.summary.books)
                 "Library restored from Google Drive"
             } catch (error: BackupRepository.UnreadableBackupException) {
+                analytics.log(Events.DRIVE_RESTORE, "result" to "unreadable")
+                analytics.recordError(error)
                 error.message
             }
             uiState.value = uiState.value.copy(isDriveWorking = false, message = message)
@@ -116,10 +161,12 @@ class SettingsViewModel(
     }
 
     fun cancelRestore() {
+        analytics.log(Events.DRIVE_RESTORE, "result" to "cancelled")
         uiState.value = uiState.value.copy(pendingRestore = null)
     }
 
-    private fun withDrive(access: suspend () -> DriveAccess, action: suspend (token: String) -> Unit) {
+    /** [event] is logged for anything that stops [action] before it finishes. */
+    private fun withDrive(event: String, access: suspend () -> DriveAccess, action: suspend (token: String) -> Unit) {
         if (uiState.value.isDriveWorking) return
         uiState.value = uiState.value.copy(isDriveWorking = true)
         viewModelScope.launch {
@@ -128,29 +175,36 @@ class SettingsViewModel(
                     action(granted.token)
                     null
                 } catch (error: GoogleDriveApis.DriveException) {
+                    analytics.log(event, "result" to "drive_error", "status" to error.status.toString())
+                    analytics.recordError(error)
                     if (error.status == 401 || error.status == 403) "Google Drive refused access. Try again." else "Google Drive couldn't be reached (${error.status})."
                 } catch (error: BackupRepository.UnreadableBackupException) {
+                    analytics.log(event, "result" to "unreadable")
+                    analytics.recordError(error)
                     error.message
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
+                    analytics.log(event, "result" to "unreachable")
                     "Google Drive couldn't be reached. Check your connection."
                 }
-                DriveAccess.Cancelled -> null
-                DriveAccess.NeedsConsent -> "Allow access to Google Drive to continue."
-                is DriveAccess.Unavailable -> granted.message
+                DriveAccess.Cancelled -> null.also { analytics.log(event, "result" to "sign_in_cancelled") }
+                DriveAccess.NeedsConsent -> "Allow access to Google Drive to continue.".also { analytics.log(event, "result" to "no_consent") }
+                is DriveAccess.Unavailable -> granted.message.also { analytics.log(event, "result" to "sign_in_unavailable") }
             }
             uiState.value = uiState.value.copy(isDriveWorking = false, message = message ?: uiState.value.message)
         }
     }
 
     fun clearSearchHistory() {
+        analytics.log(Events.SEARCH_HISTORY_CLEARED, "source" to "settings")
         prefs.clearRecentSearches()
         uiState.value = uiState.value.copy(message = "Search history cleared")
     }
 
     fun clearLibrary() {
         viewModelScope.launch {
+            analytics.log(Events.LIBRARY_CLEARED, "count" to uiState.value.libraryCount)
             libraryRepository.clearAll()
             uiState.value = uiState.value.copy(message = "Library cleared")
         }

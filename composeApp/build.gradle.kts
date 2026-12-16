@@ -1,3 +1,4 @@
+import com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.util.Properties
@@ -9,6 +10,9 @@ plugins {
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("app.cash.sqldelight")
+    // Reads google-services.json; Crashlytics uploads R8 mapping files so release crashes are readable
+    id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 /** Versions are declared inline, as in the rest of our projects **/
@@ -152,6 +156,10 @@ kotlin {
             implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
             // Google Drive backup: Google sign-in and the drive.appdata permission
             implementation("com.google.android.gms:play-services-auth:22.0.0")
+            // Firebase: usage analytics and crash reports (iOS gets them through Swift Package Manager)
+            implementation(project.dependencies.platform("com.google.firebase:firebase-bom:35.3.0"))
+            implementation("com.google.firebase:firebase-analytics")
+            implementation("com.google.firebase:firebase-crashlytics")
         }
 
         iosMain.dependencies {
@@ -217,6 +225,8 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+            // Local performance builds have no need to upload their mapping file
+            configure<CrashlyticsExtension> { mappingFileUploadEnabled = false }
         }
     }
     compileOptions {

@@ -1,5 +1,11 @@
 package app.tsundoku.book.reader.ui.library
 
+import app.tsundoku.book.reader.analytics.Analytics
+import app.tsundoku.book.reader.analytics.Events
+import app.tsundoku.book.reader.analytics.NoAnalytics
+import app.tsundoku.book.reader.analytics.UserProperties
+import app.tsundoku.book.reader.analytics.eventParams
+import app.tsundoku.book.reader.analytics.log
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,7 +18,8 @@ import kotlinx.coroutines.launch
 class LibraryViewModel(
     initialFilter: LibraryFilter,
     private val libraryRepository: LibraryRepository,
-    private val prefs: AppPreference
+    private val prefs: AppPreference,
+    private val analytics: Analytics = NoAnalytics
 ) : ViewModel() {
 
     enum class SortOrder(val label: String) {
@@ -62,10 +69,14 @@ class LibraryViewModel(
     }
 
     fun onFilterSelected(filter: LibraryFilter) {
+        if (filter != uiState.value.filter) {
+            analytics.log(Events.LIBRARY_FILTER_SELECTED, "filter" to filter.eventName, "count" to uiState.value.countFor(filter))
+        }
         uiState.value = uiState.value.copy(filter = filter)
     }
 
     fun onSortSelected(order: SortOrder) {
+        analytics.log(Events.LIBRARY_SORT_SELECTED, "sort" to order)
         prefs.librarySort = order.name
         uiState.value = uiState.value.copy(sortOrder = order)
     }
@@ -73,10 +84,15 @@ class LibraryViewModel(
     fun toggleLayout() {
         val isGrid = !uiState.value.isGrid
         prefs.libraryLayout = if (isGrid) AppPreference.LAYOUT_GRID else AppPreference.LAYOUT_LIST
+        analytics.log(Events.LIBRARY_LAYOUT_CHANGED, "layout" to prefs.libraryLayout.lowercase())
+        analytics.setUserProperty(UserProperties.LIBRARY_LAYOUT, prefs.libraryLayout.lowercase())
         uiState.value = uiState.value.copy(isGrid = isGrid)
     }
 
     fun setStatus(workKey: String, status: ReadingStatus) {
+        uiState.value.allEntries.firstOrNull { it.workKey == workKey }?.takeIf { it.status != status }?.let { entry ->
+            analytics.log(Events.SHELF_CHANGED, "from" to entry.status, "to" to status, "source" to "library", *entry.book.eventParams())
+        }
         viewModelScope.launch { libraryRepository.setStatus(workKey, status) }
     }
 }
