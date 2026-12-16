@@ -30,7 +30,10 @@ interface Analytics {
      */
     fun recordError(area: String, error: Throwable)
 
-    /** Turns usage events and crash reports on or off; Firebase remembers it across launches. */
+    /**
+     * Turns usage events and crash reports on or off; Firebase remembers it
+     * across launches. Debug builds never send crash reports, whatever this says.
+     */
     fun setCollectionEnabled(enabled: Boolean)
 }
 

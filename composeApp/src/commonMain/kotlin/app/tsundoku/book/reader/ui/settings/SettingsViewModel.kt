@@ -60,6 +60,8 @@ class SettingsViewModel(
         private set
 
     init {
+        // Firebase remembers the last build's choice, and a debug build leaves crash reports off
+        analytics.setCollectionEnabled(prefs.shareUsageData)
         // This ViewModel lives as long as the app, so the reader's set-up is reported from here
         analytics.setUserProperty(UserProperties.THEME, prefs.themeMode.lowercase())
         analytics.setUserProperty(UserProperties.LIBRARY_LAYOUT, prefs.libraryLayout.lowercase())

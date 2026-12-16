@@ -13,6 +13,12 @@ class FirebaseAnalyticsClient(context: Context) : Analytics {
     private val crashlytics = FirebaseCrashlytics.getInstance()
 
     init {
+        // Off before anything can crash: debug crashes would count against real readers' numbers
+        if (BuildConfig.DEBUG) {
+            crashlytics.setCrashlyticsCollectionEnabled(false)
+            // A release build installed over this one would otherwise send them
+            crashlytics.deleteUnsentReports()
+        }
         setUserProperty(UserProperties.BUILD, BuildConfig.BUILD_TYPE)
     }
 
@@ -39,7 +45,7 @@ class FirebaseAnalyticsClient(context: Context) : Analytics {
 
     override fun setCollectionEnabled(enabled: Boolean) {
         analytics.setAnalyticsCollectionEnabled(enabled)
-        crashlytics.setCrashlyticsCollectionEnabled(enabled)
+        crashlytics.setCrashlyticsCollectionEnabled(enabled && !BuildConfig.DEBUG)
     }
 }
 

@@ -92,6 +92,7 @@ Picked photos are JPEGs in app storage (`CoverFiles`, expect/actual; Android nee
 - **No silent failures.** Never swallow an error with a bare `getOrNull()` or `catch (_: …)`: log an event for what the reader lost, and call `analytics.recordError(Sources.X, error)` unless it's only the connection (`ApiErrorMapper.map(error)` tells them apart). Results handed back from platform code (`TextFileResult.Failed`, `DriveAccess.Unavailable`, …) carry a `cause` for this.
 - `recordError` sends an error's type and stack, never its message, which can quote a search, the API key in an address, or saved text. Keep it so in both clients.
 - `networkReports` (on the one `HttpClient`) logs every failed or slow request, so lookups needn't log their own; screens still log `load_failed` when the reader sees an error.
+- Debug builds send events but never crash reports (each platform's client switches Crashlytics off); test Crashlytics on `benchmark`.
 - Crash reports carry the `CrashKeys` (screen, book) and every user property. Open web links with `rememberLinkOpener`: `uriHandler.openUri` alone crashes when no app can open the link.
 - Never log what the reader wrote: notes, tags, their own moods and warnings, search text, hand-added titles. Log counts and lengths, and use `bookParams`/`eventParams()` for books, which already hide manual ones. `AnalyticsTest` checks for leaks.
 - What's collected is described to readers in Settings → Privacy; keep that text true.

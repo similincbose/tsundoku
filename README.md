@@ -143,6 +143,8 @@ Ordinary reports take up to a day. A parameter (`source`, `shelf`, `rating`, `bo
 them only after it's registered under Analytics → Custom definitions. Events carry the user property
 `build`, so `debug` and `benchmark` installs can be filtered out.
 
+Debug builds send events but no crash reports. To test Crashlytics, install the `benchmark` build.
+
 ## Building
 
 Uses JDK 17+. On a Mac without a system Java, point `JAVA_HOME` at Homebrew's

@@ -321,11 +321,16 @@ class AnalyticsTest {
         viewModel.setShareUsageData(false)
         assertFalse(prefs.shareUsageData)
         assertEquals("off", analytics.events.last().params["value"])
-        assertEquals(listOf(false to 1), analytics.switches)
+        assertEquals(listOf(true to 0, false to 1), analytics.switches)
 
         viewModel.setShareUsageData(true)
         assertEquals("on", analytics.events.last().params["value"])
         assertEquals(true to 1, analytics.switches.last())
+
+        // The next launch applies the saved choice, whatever build ran before it
+        viewModel.setShareUsageData(false)
+        SettingsViewModel(prefs, library, backup, analytics)
+        assertFalse(analytics.enabled)
     }
 
     @Test

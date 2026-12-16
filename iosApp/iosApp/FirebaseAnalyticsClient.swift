@@ -10,6 +10,10 @@ final class FirebaseAnalyticsClient: ComposeApp.Analytics {
         FirebaseApp.configure()
         #if DEBUG
         let build = "debug"
+        // Off before anything can crash: debug crashes would count against real readers' numbers
+        Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(false)
+        // A release build installed over this one would otherwise send them
+        Crashlytics.crashlytics().deleteUnsentReports()
         #else
         let build = "release"
         #endif
@@ -42,6 +46,8 @@ final class FirebaseAnalyticsClient: ComposeApp.Analytics {
 
     func setCollectionEnabled(enabled: Bool) {
         FirebaseAnalytics.Analytics.setAnalyticsCollectionEnabled(enabled)
+        #if !DEBUG
         Crashlytics.crashlytics().setCrashlyticsCollectionEnabled(enabled)
+        #endif
     }
 }
