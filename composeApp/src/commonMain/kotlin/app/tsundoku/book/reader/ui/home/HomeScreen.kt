@@ -17,6 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Settings
@@ -50,7 +58,11 @@ import app.tsundoku.book.reader.ui.components.ScreenHeader
 import app.tsundoku.book.reader.ui.components.SectionHeader
 import app.tsundoku.book.reader.ui.theme.Spacing
 
-private const val FEATURED_READING_COUNT = 3
+/** How much of the next book shows at the pager's right edge, so it reads as swipeable. */
+private val READING_PAGE_PEEK = 40.dp
+
+/** Past this many books, dots stop fitting and a "2 / 9" count replaces them. */
+private const val MAX_PAGE_DOTS = 8
 
 @Composable
 fun HomeScreen(
@@ -105,7 +117,15 @@ fun HomeScreen(
             return@LazyColumn
         }
 
-        item(key = "reading-header", contentType = "section-header") { SectionHeader(title = "Currently reading", modifier = Modifier.padding(top = Spacing.md)) }
+        item(key = "reading-header", contentType = "section-header") {
+            val count = state.currentlyReading.size
+            SectionHeader(
+                title = "Currently reading",
+                modifier = Modifier.padding(top = Spacing.md),
+                actionLabel = if (count > 1) "See all $count" else null,
+                onActionClick = { onSeeShelf(LibraryFilter.Shelf(ReadingStatus.READING)) }.takeIf { count > 1 }
+            )
+        }
         if (state.currentlyReading.isEmpty() && !state.isLoading) {
             item(key = "reading-empty", contentType = "note") {
                 Text(
@@ -120,22 +140,12 @@ fun HomeScreen(
                 )
             }
         }
-        items(state.currentlyReading.take(FEATURED_READING_COUNT), key = { "reading-${it.workKey}" }, contentType = { "reading-card" }) { entry ->
-            CurrentlyReadingCard(
-                entry = entry,
-                onClick = { openReading(entry.workKey) },
-                onContinue = { onContinueReading(entry.workKey) }
-            )
-        }
-        if (state.currentlyReading.size > FEATURED_READING_COUNT) {
-            item(key = "reading-see-all", contentType = "link") {
-                Text(
-                    text = "See all ${state.currentlyReading.size} in progress",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clickable { onSeeShelf(LibraryFilter.Shelf(ReadingStatus.READING)) }
-                        .padding(horizontal = Spacing.screen, vertical = Spacing.sm)
+        if (state.currentlyReading.isNotEmpty()) {
+            item(key = "reading-pager", contentType = "reading-pager") {
+                CurrentlyReadingPager(
+                    entries = state.currentlyReading,
+                    onBookClick = openReading,
+                    onContinue = onContinueReading
                 )
             }
         }
@@ -326,6 +336,74 @@ private fun PickDialog(entry: LibraryEntry, onOpen: () -> Unit, onPickAgain: () 
     )
 }
 
+/**
+ * Every book in progress, one page each, swiped sideways. The next book's edge
+ * shows at the right so the row reads as swipeable; dots below say where you are.
+ */
+@Composable
+private fun CurrentlyReadingPager(
+    entries: List<LibraryEntry>,
+    onBookClick: (String) -> Unit,
+    onContinue: (String) -> Unit
+) {
+    val pagerState = rememberPagerState(pageCount = { entries.size })
+    val hasMore = entries.size > 1
+    Column(modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.sm)) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(start = Spacing.screen, end = if (hasMore) READING_PAGE_PEEK + Spacing.screen else Spacing.screen),
+            pageSpacing = Spacing.sm,
+            verticalAlignment = Alignment.Top,
+            key = { entries[it].workKey }
+        ) { page ->
+            val entry = entries[page]
+            CurrentlyReadingCard(
+                entry = entry,
+                onClick = { onBookClick(entry.workKey) },
+                onContinue = { onContinue(entry.workKey) }
+            )
+        }
+        if (hasMore) {
+            PageIndicator(
+                count = entries.size,
+                current = pagerState.currentPage,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = Spacing.sm)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageIndicator(count: Int, current: Int, modifier: Modifier = Modifier) {
+    val description = "Book ${current + 1} of $count"
+    if (count > MAX_PAGE_DOTS) {
+        Text(
+            text = "${current + 1} / $count",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier.semantics { contentDescription = description }
+        )
+        return
+    }
+    Row(
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        repeat(count) { index ->
+            val selected = index == current
+            Box(
+                modifier = Modifier
+                    .size(if (selected) 8.dp else 6.dp)
+                    .background(
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        shape = CircleShape
+                    )
+            )
+        }
+    }
+}
+
 @Composable
 private fun CurrentlyReadingCard(
     entry: LibraryEntry,
@@ -335,8 +413,9 @@ private fun CurrentlyReadingCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.screen, vertical = Spacing.sm),
+            .padding(vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         BookCover(
@@ -348,21 +427,21 @@ private fun CurrentlyReadingCard(
             elevation = 4.dp
         )
         Column(modifier = Modifier.weight(1f)) {
+            // Always two lines tall, so the pager keeps one height as books with short and long titles pass
             Text(
                 text = entry.book.title,
                 style = MaterialTheme.typography.titleLarge,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (entry.book.authors.isNotEmpty()) {
-                Text(
-                    text = entry.book.authorLine,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = entry.book.authorLine,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Spacer(Modifier.height(Spacing.sm))
             ReadingProgressSummary(
                 currentPage = entry.currentPage,
@@ -372,7 +451,7 @@ private fun CurrentlyReadingCard(
             )
             Spacer(Modifier.height(Spacing.sm))
             FilledTonalButton(onClick = onContinue, contentPadding = PaddingValues(horizontal = Spacing.md)) {
-                Text("Continue reading")
+                Text("Continue reading", maxLines = 1)
             }
         }
     }
