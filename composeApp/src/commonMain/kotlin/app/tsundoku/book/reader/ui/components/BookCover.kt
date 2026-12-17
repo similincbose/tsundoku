@@ -1,5 +1,11 @@
 package app.tsundoku.book.reader.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.snap
 import coil3.compose.LocalPlatformContext
 import coil3.decode.DataSource
@@ -46,8 +52,8 @@ import app.tsundoku.book.reader.utils.CoverUrls
 const val COVER_ASPECT_RATIO = 2f / 3f
 
 /**
- * A book cover at 2:3. While the image loads the board shows a quiet paper
- * tone; when Open Library has no cover, a cloth-coloured binding with the title
+ * A book cover at 2:3. While the image loads a band of light sweeps over a quiet
+ * paper tone; when Open Library has no cover, a cloth-coloured binding with the title
  * set on it stands in, so a shelf of mixed results still looks like books.
  */
 @Composable
@@ -92,6 +98,8 @@ fun BookCover(
     ) {
         if (showFallback) {
             FallbackBinding(title = title)
+        } else if (!loaded) {
+            CoverShimmer()
         }
         if (url != null) {
             AsyncImage(
@@ -127,6 +135,45 @@ fun BookCover(
         )
     }
 }
+
+/**
+ * The sweep of light over a cover that's still loading. It leaves the
+ * composition when the image arrives, so finished covers animate nothing, and
+ * each frame only redraws: the position is read in the draw phase. Every sweep
+ * starts and ends out of sight, so a cover that loads at once shows no flash.
+ */
+@Composable
+private fun CoverShimmer() {
+    val sweep = rememberInfiniteTransition(label = "coverShimmer").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(SHIMMER_MILLIS, easing = LinearEasing)),
+        label = "sweep"
+    )
+    val light = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+    Box(
+        modifier = Modifier.fillMaxSize().drawWithCache {
+            // Tilted, so the light crosses like a reflection rather than a bar
+            val brush = Brush.linearGradient(
+                colors = listOf(light.copy(alpha = 0f), light, light.copy(alpha = 0f)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.width * SHIMMER_TILT)
+            )
+            // From wholly left of the top edge to wholly right of the bottom one
+            val from = -size.width * (1 + SHIMMER_TILT * SHIMMER_TILT)
+            val to = size.width + size.height * SHIMMER_TILT
+            onDrawBehind {
+                val x = from + (to - from) * sweep.value
+                translate(left = x) {
+                    drawRect(brush, topLeft = Offset(-x, 0f), size = size)
+                }
+            }
+        }
+    )
+}
+
+private const val SHIMMER_MILLIS = 1_300
+private const val SHIMMER_TILT = 0.35f
 
 /**
  * A soft drop shadow drawn as a few stacked translucent rounded rectangles,
