@@ -166,6 +166,22 @@ times slower than users see it, so don't judge smoothness from it.
 ./gradlew :composeApp:installBenchmark
 ```
 
+For a signed release APK, put the signing key's path and password in `local.properties`. The key's
+alias must be `tsundoku`. Keep a copy of the key and password somewhere safe: without them, installed
+apps can't be updated.
+
+```
+RELEASE_STORE_FILE=/path/to/tsundoku-release.jks
+RELEASE_STORE_PASSWORD=...
+```
+
+```bash
+./gradlew :composeApp:assembleRelease
+```
+
+Android won't install it over a debug-signed copy, and uninstalling that copy deletes its library, so
+back up first.
+
 For iOS, open `iosApp/iosApp.xcodeproj` in Xcode and run on a simulator or device.
 
 ### App icon

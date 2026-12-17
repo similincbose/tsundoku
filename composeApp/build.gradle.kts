@@ -39,6 +39,12 @@ val googleBooksApiKey: String = localProperties.getProperty("GOOGLE_BOOKS_API_KE
 val recommendProxyUrl: String = localProperties.getProperty("RECOMMEND_PROXY_URL", "").trim().trimEnd('/')
 val recommendProxyToken: String = localProperties.getProperty("RECOMMEND_PROXY_TOKEN", "").trim()
 
+// The release signing key, kept outside the repository. Without it, release builds come out unsigned.
+fun signingValue(name: String): String? =
+    (localProperties.getProperty(name) ?: providers.gradleProperty(name).orNull)?.takeIf { it.isNotBlank() }
+val releaseStoreFile = signingValue("RELEASE_STORE_FILE")
+val releaseStorePassword = signingValue("RELEASE_STORE_PASSWORD")
+
 val generateApiKeys by tasks.registering {
     val key = googleBooksApiKey
     val proxyUrl = recommendProxyUrl
@@ -213,8 +219,20 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    signingConfigs {
+        if (releaseStoreFile != null && releaseStorePassword != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = "tsundoku"
+                // keytool's default key store format uses one password for both
+                keyPassword = releaseStorePassword
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
