@@ -1,5 +1,7 @@
 package app.tsundoku.book.reader.ui.library
 
+import app.tsundoku.book.reader.ui.covers.PrefetchCovers
+import app.tsundoku.book.reader.utils.CoverUrls
 import app.tsundoku.book.reader.analytics.log
 import app.tsundoku.book.reader.analytics.Params
 import app.tsundoku.book.reader.analytics.LocalAnalytics
@@ -71,6 +73,8 @@ fun LibraryScreen(
         sheetEntry = it
     }
     val entries = state.entries
+    // The whole library, so it also has its covers offline
+    PrefetchCovers(state.allEntries) { CoverUrls.prefetchable(it.book.coverId, it.book.coverUrl) }
 
     LazyVerticalGrid(
         columns = if (state.isGrid) GridCells.Adaptive(minSize = 104.dp) else GridCells.Fixed(1),

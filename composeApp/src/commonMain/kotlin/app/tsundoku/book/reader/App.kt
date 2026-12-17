@@ -7,11 +7,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import coil3.ImageLoader
 import org.koin.compose.koinInject
 import coil3.compose.setSingletonImageLoaderFactory
-import coil3.network.ktor3.KtorNetworkFetcherFactory
-import coil3.request.crossfade
+import app.tsundoku.book.reader.ui.covers.coverImageLoader
 import app.tsundoku.book.reader.ui.main.MainScreen
 import app.tsundoku.book.reader.ui.settings.SettingsViewModel
 import app.tsundoku.book.reader.ui.theme.BookTrackerTheme
@@ -27,12 +25,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun App() {
     // Covers load through Ktor on both platforms; Coil's default memory and
     // disk caches keep a scrolled-past cover from being fetched twice.
-    setSingletonImageLoaderFactory { context ->
-        ImageLoader.Builder(context)
-            .components { add(KtorNetworkFetcherFactory()) }
-            .crossfade(false)
-            .build()
-    }
+    setSingletonImageLoaderFactory(::coverImageLoader)
 
     val settingsViewModel = koinViewModel<SettingsViewModel>()
     val settingsState by settingsViewModel.uiState

@@ -70,6 +70,8 @@ Open Library is primary. Search also asks Google Books (`searchGoogle`) on page 
 
 `CoverUrls.of(coverId, isbn, size, coverUrl)` is the single resolver, in this order: the reader's own photo (`localcover:<file>`), Open Library cover id, Google Books (`coverUrl` + `&fife=w{size}`), then Open Library by ISBN (`default=false` so a miss 404s and the cloth fallback in `BookCover` shows). Google serves an "image not available" picture rather than an error, so a Google `coverUrl` is stored only when the API listed `imageLinks`. Every `BookCover`/`BookTile`/`BookRow` call site passes `coverUrl`.
 
+Loading is in `ui/covers/CoverLoader.kt`. Open Library redirects covers with ids from 8,000,000 twice through archive.org, so `ArchiveCovers` asks archive.org directly (`CoverUrls.archiveUrl`) and falls back to Open Library's address, which stays the cache key. `coverHttpClient` (expect/actual) allows more connections than the engines' defaults. A screen with a long list of books calls `PrefetchCovers`, which saves covers to disk ahead of scrolling; never prefetch ISBN covers, which Open Library limits to 100 in 5 minutes.
+
 Picked photos are JPEGs in app storage (`CoverFiles`, expect/actual; Android needs `CoverFiles.init` from `BaseApp`). Books store the relative `localcover:` form because iOS moves the app container on updates. File access goes through the `CoverStorage` interface (`DeviceCoverStorage` in production) so tests can use an in-memory fake.
 
 ### Backup

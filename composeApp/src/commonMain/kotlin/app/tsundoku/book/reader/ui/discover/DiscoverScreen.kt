@@ -1,5 +1,7 @@
 package app.tsundoku.book.reader.ui.discover
 
+import app.tsundoku.book.reader.ui.covers.PrefetchCovers
+import app.tsundoku.book.reader.utils.CoverUrls
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +66,9 @@ fun DiscoverScreen(
     LaunchedEffect(shouldLoadMore, state.subjectBooks.books.size) {
         if (shouldLoadMore && state.subjectBooks.books.isNotEmpty()) viewModel.loadMoreSubject()
     }
+
+    PrefetchCovers(state.trending.books) { CoverUrls.prefetchable(it.coverId, it.coverUrl) }
+    PrefetchCovers(state.subjectBooks.books) { CoverUrls.prefetchable(it.coverId, it.coverUrl) }
 
     LazyVerticalGrid(
         state = gridState,

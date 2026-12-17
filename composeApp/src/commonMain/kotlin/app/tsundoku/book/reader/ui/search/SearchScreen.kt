@@ -1,5 +1,7 @@
 package app.tsundoku.book.reader.ui.search
 
+import app.tsundoku.book.reader.ui.covers.PrefetchCovers
+import app.tsundoku.book.reader.utils.CoverUrls
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -105,6 +107,8 @@ fun SearchScreen(
     LaunchedEffect(shouldLoadMore, state.results.size) {
         if (shouldLoadMore && state.results.isNotEmpty()) viewModel.loadMore()
     }
+
+    PrefetchCovers(state.results) { CoverUrls.prefetchable(it.coverId, it.coverUrl) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.scanMessage) {

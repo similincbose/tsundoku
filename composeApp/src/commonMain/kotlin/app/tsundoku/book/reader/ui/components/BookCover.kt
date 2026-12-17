@@ -1,5 +1,9 @@
 package app.tsundoku.book.reader.ui.components
 
+import androidx.compose.animation.core.snap
+import coil3.compose.LocalPlatformContext
+import coil3.decode.DataSource
+import coil3.request.ImageRequest
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -60,9 +64,21 @@ fun BookCover(
     // Only the outcome is kept (not every loader state), so a cover recomposes once when it arrives
     var loaded by remember(url) { mutableStateOf(false) }
     var failed by remember(url) { mutableStateOf(false) }
+    // Already on the phone, or the list's smaller copy is standing in: show it at once
+    var instant by remember(url) { mutableStateOf(false) }
+    val context = LocalPlatformContext.current
+    val request = remember(url, context) {
+        ImageRequest.Builder(context)
+            .data(url)
+            // A book page opens with the cover from the list while its larger one loads
+            .placeholderMemoryCacheKey(
+                if (size == CoverUrls.Size.LARGE) CoverUrls.of(coverId, isbn, CoverUrls.Size.MEDIUM, coverUrl) else null
+            )
+            .build()
+    }
     val imageAlpha by animateFloatAsState(
         targetValue = if (loaded) 1f else 0f,
-        animationSpec = tween(260),
+        animationSpec = if (instant) snap() else tween(260),
         label = "coverFade"
     )
     val showFallback = url == null || failed
@@ -79,10 +95,19 @@ fun BookCover(
         }
         if (url != null) {
             AsyncImage(
-                model = url,
+                model = request,
                 contentDescription = "Cover of $title",
                 contentScale = ContentScale.Crop,
-                onSuccess = { loaded = true },
+                onLoading = { state ->
+                    if (state.painter != null) {
+                        instant = true
+                        loaded = true
+                    }
+                },
+                onSuccess = { state ->
+                    if (state.result.dataSource != DataSource.NETWORK) instant = true
+                    loaded = true
+                },
                 onError = { failed = true },
                 // Read in the draw phase: the fade runs without recomposing the cover every frame.
                 // ModulateAlpha fades the image as it's drawn; the default would render each
