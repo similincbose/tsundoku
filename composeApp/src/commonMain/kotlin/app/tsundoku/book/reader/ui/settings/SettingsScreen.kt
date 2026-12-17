@@ -140,7 +140,7 @@ fun SettingsScreen(
                     text = "${state.libraryCount} ${if (state.libraryCount == 1) "book" else "books"} stored on this device",
                     style = MaterialTheme.typography.bodyLarge
                 )
-                ActionRow(label = "Import from Goodreads or StoryGraph", onClick = onImportClick)
+                ActionRow(label = "Import from CSV", onClick = onImportClick)
                 ActionRow(
                     label = "Export library as CSV",
                     onClick = { viewModel.exportCsv(saveFile) },
