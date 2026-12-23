@@ -210,7 +210,6 @@ Android and iOS size with this command (needs Python with Pillow):
 python3 scripts/make_icons.py logo.png
 ```
 
-
 ## License
 
-[MIT](LICENSE)
+Copyright 2026 Similin C Bose. Licensed under the [Apache License 2.0](LICENSE).
