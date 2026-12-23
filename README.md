@@ -210,3 +210,7 @@ Android and iOS size with this command (needs Python with Pillow):
 python3 scripts/make_icons.py logo.png
 ```
 
+
+## License
+
+[MIT](LICENSE)
