@@ -8,6 +8,23 @@ your library lives on the device.
 
 - **App ID and Kotlin package (Android and iOS):** `app.tsundoku.book.reader`
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/reading.png" width="19%" alt="Reading tab with books in progress">
+  <img src="docs/screenshots/discover.png" width="19%" alt="Discover tab with trending books">
+  <img src="docs/screenshots/book.png" width="19%" alt="Book page with shelf and rating">
+  <img src="docs/screenshots/library.png" width="19%" alt="Library grid">
+  <img src="docs/screenshots/stats.png" width="19%" alt="Reading statistics">
+</p>
+
+## Download
+
+Get the Android APK from the [latest release](https://github.com/similincbose/tsundoku/releases/latest)
+(Android 7.0 or newer). It is built without the Google Books key and the AI proxy, so Google Books
+results and AI suggestions are limited or off. To turn them on, build the app with
+[your own keys](#api-keys-and-services).
+
 ## What it does
 
 - Discover trending books and browse subjects
