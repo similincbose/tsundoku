@@ -119,7 +119,7 @@ RECOMMEND_PROXY_TOKEN=the-proxy-app-token
   stays on that server.
 - **Firebase** (Analytics and Crashlytics): unlike the keys above, the build needs its two config files,
   `composeApp/google-services.json` and `iosApp/iosApp/GoogleService-Info.plist`, from the Firebase
-  console. iOS gets the SDK through Swift Package Manager, which Xcode fetches on first open.
+  console. Both are git-ignored, so add your own. iOS gets the SDK through Swift Package Manager, which Xcode fetches on first open.
 - **Google Drive backup:** needs no key, only an Android OAuth client in the same Google Cloud
   project:
   1. Turn on the **Google Drive API**.
